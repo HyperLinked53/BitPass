@@ -1,103 +1,41 @@
-# Web clients
+# BitPass
 
-This project is a monorepo hosting the Proton web clients. It includes the web applications, their dependencies & shared modules as well as all tooling surrounding development of the web clients (as well as some additional miscellaneous things).
+BitPass is an unofficial Chromium extension that adapts the Proton Pass interface to work with a Bitwarden vault. It supports Bitwarden's US and EU servers and can be built for a self-hosted Bitwarden or Vaultwarden server. BitPass is an independent project with no affiliation with Proton or Bitwarden.
 
-- <img src="./applications/mail/src/favicon.svg" style="vertical-align: middle" height="20" width="20" /> <span style="vertical-align: middle; display: inline-block">Proton Mail</span>
-- <img src="./applications/calendar/src/favicon.svg" style="vertical-align: middle" height="20" width="20" /> <span style="vertical-align: middle; display: inline-block">Proton Calendar</span>
-- <img src="./applications/drive/src/favicon.svg" style="vertical-align: middle" height="20" width="20" /> <span style="vertical-align: middle; display: inline-block">Proton Drive</span>
-- <img src="./applications/account/src/favicon.svg" style="vertical-align: middle" height="20" width="20" /> <span style="vertical-align: middle; display: inline-block">Proton Account</span>
-- <img src="./applications/vpn-settings/src/favicon.svg" style="vertical-align: middle" height="20" width="20" /> <span style="vertical-align: middle; display: inline-block">Proton VPN</span>
-- <img src="./applications/pass/src/favicon.svg" style="vertical-align: middle" height="20" width="20" /> <span style="vertical-align: middle; display: inline-block">Proton Pass</span>
-- <img src="./applications/wallet/src/favicon.svg" style="vertical-align: middle" height="20" width="20" /> <span style="vertical-align: middle; display: inline-block">Proton Wallet</span>
-- <img src="./applications/lumo/src/favicon.svg" style="vertical-align: middle" height="20" width="20" /> <span style="vertical-align: middle; display: inline-block">Proton Lumo</span>
-- <img src="./applications/meet/src/favicon.svg" style="vertical-align: middle" height="20" width="20" /> <span style="vertical-align: middle; display: inline-block">Proton Meet</span>
+## Build and load
 
-Technically, this monorepo is based on pnpm & pnpm workspaces, with unified versioning for all packages inside.
+Use a Chromium-based browser on Chromium 140 or later, Node.js 26.15.1, and pnpm 12.30.1.
 
-## Getting Started
-
-### Prerequisites
-
-You'll need to have the following environment to work with this project:
-
-- Node.js satisfying `engines.node` in the root `package.json` (a `.node-version` file is provided for fnm, mise, and similar tools, and a matching `.nvmrc` for nvm — keep both in sync)
-- pnpm satisfying `engines.pnpm` in the root `package.json` (install with your preferred method, e.g. `npm install -g pnpm`)
-- git
-
-CI installs the exact pnpm version from the `packageManager` field; locally, any version that satisfies `engines.pnpm` is fine. Wrong package managers are rejected at install time (`preinstall`), and `engine-strict=true` in `.npmrc` makes `pnpm install` fail when Node or pnpm is below the declared floors.
-
-### Installation
-
-```shell
-# Clone the project
-git clone https://github.com/ProtonMail/WebClients.git
-git clone git@github.com:ProtonMail/WebClients.git
-
-# Install all dependencies for the entire monorepo & symlink
-# local dependents to one another
-pnpm install
-
-# Run web clients by running proton-<package-name>
-# Example: proton mail web client
-pnpm --filter proton-mail run start
+```sh
+git clone https://github.com/HyperLinked53/bitpass.git
+cd bitpass
+pnpm install --frozen-lockfile --trust-lockfile --ignore-scripts --filter 'proton-pass-extension...'
+cd applications/pass-extension
+API_ENV=proton.me BUILD_TARGET=chrome NODE_ENV=production npx webpack --config webpack.config.ts
 ```
 
-For additional details on how to interact with the monorepo, see the [pnpm docs](https://pnpm.io/) for reference.
+The filtered install uses the pinned dependencies in the lockfile and skips the upstream monorepo's install scripts.
 
-### Shared dependency versions (catalog)
+1. Open your browser's extensions page, such as `chrome://extensions`, and enable **Developer mode**.
+2. Choose **Load unpacked** and select `applications/pass-extension/dist`.
+3. Open BitPass and sign in to your Bitwarden server.
 
-Every workspace declares the dependencies it imports. When many workspaces declare the same dependency and must stay on the same version, the range lives once in the `catalog:` section of [pnpm-workspace.yaml](pnpm-workspace.yaml), and each workspace references it with `"catalog:"` instead of a range:
+For a self-hosted server, add `BW_SERVER=https://vault.example.com` before `npx webpack`, alongside the other environment variables. Rebuild to change the server URL. To update an unpacked installation, pull the latest changes, rebuild, and click **Reload** on the extensions page.
 
-```json
-"devDependencies": {
-    "@types/node": "catalog:"
-}
-```
+## Permissions and privacy
 
-Use `catalog:` when:
+- BitPass requests access to HTTP and HTTPS pages so it can detect login forms, autofill credentials, and handle passkeys.
+- When you generate an alias, BitPass contacts the provider you configured. Some providers receive the current site's hostname for the alias label or metadata.
+- If you choose **Connect DuckDuckGo**, BitPass uses the browser's request permission to read the authorization token from DuckDuckGo's address-generation request.
 
-- the dependency is declared by several workspaces (as a rule of thumb, three or more), and
-- they have to move together, for example the `@types` packages that `tsconfig.base.json` lists in `compilerOptions.types`, or a package where two versions in the tree would break things.
+## Tests
 
-Declare a plain range instead when:
+Run `npx vitest run src/lib/bitwarden` from `applications/pass-extension`. The server tests require `BW_TEST_SERVER` pointing to a disposable Vaultwarden instance. See the [extension notes](applications/pass-extension/README.md) for implementation details and upstream test fixture requirements.
 
-- only one or two workspaces use the dependency;
-- a workspace deliberately needs a different version (for example `utilities/lumo-dev-proxy` keeps `@types/node@^22`);
-- it's another workspace: use `workspace:^`;
-- you need to pin a transitive dependency, for example for a security fix: use `overrides` in `pnpm-workspace.yaml`, since the catalog only applies to workspaces that reference it.
+## License and upstream notice
 
-To add an entry, add the range to `catalog:` and switch every existing declaration of that dependency to `"catalog:"` in the same change. To bump it, change the range in `pnpm-workspace.yaml` only. Either way, run `pnpm install` and commit the updated `pnpm-lock.yaml` with it.
+BitPass is derived from the Proton Pass browser extension in [ProtonMail/WebClients](https://github.com/ProtonMail/WebClients/tree/736fc748c00dce4d0fffb562f73ba1e9fbf2a019). The upstream code is copyright Proton AG.
 
-## How VPN app differs from the rest
+BitPass modified the upstream code on December 28, 2026, to use the Bitwarden backend, add Proton Authenticator import and email alias integrations, and adapt the Chromium build and branding.
 
-VPN is present in both proton.me and protonvpn.com. However, they are served differently. Some parts of VPN are shared, hosted within `@proton/components` or `@proton/shared`, however, the entry points to them are different.
-
-For protonvpn.com, the entry point comes from `applications/vpn-settings` and for account.proton.me/u/{X}/vpn, the entry point is `applications/account`.
-
-Since both domains are separate, we don't share a local SSO between them. Therefore, we need to serve both applications separately:
-
-```shell
-# To serve VPN through vpn-settings
-pnpm --filter proton-vpn-settings run start --port 8050
-
-# To serve VPN through account
-pnpm run start-all --applications "proton-account"
-```
-
-## How to version an application manually
-
-While being on the `main` branch for a clean release.
-
-From the root folder, run `pnpm --filter @proton/version run version --applications proton-X --version x.x.x.x`
-
-`proton-account` and `proton-console` use semantic versions, `x.x.x`: from `main`, `major` starts the next major (`6.0.0`) and `minor` or `build` the next minor (`5.1.0`), and a custom version must end in 0 (`5.2.0`); from a release branch, `patch` or `revision` tags the next patch (`5.1.1`). `pre` and `hash` aren't supported.
-
-## Help us to translate the project
-
-You can learn more about it on [our blog post](https://proton.me/blog/translation-community).
-
-## License
-
-The code and data files in this distribution are licensed under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See https://www.gnu.org/licenses/ for a copy of this license.
-
-See [LICENSE](LICENSE) file
+BitPass is distributed under the GNU General Public License, version 3 or later. See [LICENSE](LICENSE). The source tree includes upstream copyright and license notices.
