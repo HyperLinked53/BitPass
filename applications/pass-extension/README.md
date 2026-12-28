@@ -7,10 +7,13 @@ Unofficial. Not affiliated with, or reviewed by, Bitwarden or Proton. GPL-3.0, l
 Node 26.15.1 (`nvm use 26.15.1`) and pnpm, from the repository root:
 
 ```shell
-pnpm install
+pnpm install --frozen-lockfile --trust-lockfile --ignore-scripts --filter 'proton-pass-extension...'
 cd applications/pass-extension
 API_ENV=proton.me BUILD_TARGET=chrome NODE_ENV=production npx webpack --config webpack.config.ts
 ```
+
+A plain `pnpm install` fails: it needs a script and a package server which Proton does not publish. The packages are still
+checked against the hashes in `pnpm-lock.yaml`.
 
 `chrome://extensions` → Developer mode → Load unpacked → `applications/pass-extension/dist`.
 
