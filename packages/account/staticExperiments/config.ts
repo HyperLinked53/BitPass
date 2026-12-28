@@ -1,0 +1,27 @@
+import type { FeatureFlag} from '@proton/unleash/Flags';
+
+import type { StaticExperimentConfig } from './types';
+
+const GERMAN_TIME_ZONES = ['Europe/Berlin', 'Europe/Busingen'];
+
+export const staticExperimentsConfig = {
+    PaypalFirst: {
+        enabled: () => {
+            try {
+                const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+
+                return GERMAN_TIME_ZONES.includes(timeZone);
+            } catch {
+                return false;
+            }
+        },
+        owner: 'payments',
+        schedule: [
+            {
+                startsAt: '2026-11-12T00:00:00.000Z',
+                endsAt: '2026-12-31T00:00:00.000Z',
+                weights: { with: 50, without: 50 },
+            },
+        ],
+    },
+} satisfies Record<string, StaticExperimentConfig> & Partial<Record<FeatureFlag, never>>;
