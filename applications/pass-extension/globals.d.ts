@@ -29,3 +29,6 @@ declare global {
         id: BufferSource;
     }
 }
+
+/** JS glue of the Bitwarden SDK: typed through the package index, see `lib/bitwarden/sdk.ts` */
+declare module '@bitwarden/sdk-internal/bitwarden_wasm_internal_bg.js';

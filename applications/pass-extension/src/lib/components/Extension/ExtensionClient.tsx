@@ -6,7 +6,6 @@ import { AppStateManager } from '@proton/pass/components/Core/AppStateManager';
 import { usePassCore } from '@proton/pass/components/Core/PassCoreProvider';
 import { PASS_DEFAULT_THEME } from '@proton/pass/constants';
 import { createUseContext } from '@proton/pass/hooks/useContextFactory';
-import { usePassConfig } from '@proton/pass/hooks/usePassConfig';
 import { useVisibleEffect } from '@proton/pass/hooks/useVisibleEffect';
 import { clientErrored } from '@proton/pass/lib/client';
 import { telemetryBool } from '@proton/pass/lib/telemetry/utils';
@@ -15,7 +14,6 @@ import { syncIntent } from '@proton/pass/store/actions/creators/client';
 import { TelemetryEventName } from '@proton/pass/types/data/telemetry';
 import type { MaybeNull } from '@proton/pass/types/utils';
 import { AppStatus } from '@proton/pass/types/worker/state';
-import sentry, { setUID as setSentryUID } from '@proton/shared/lib/helpers/sentry';
 import noop from '@proton/utils/noop';
 
 import type { WorkerMessageWithSender } from '../../../types/messages';
@@ -23,7 +21,6 @@ import { useExtensionActivityProbe } from '../../hooks/useExtensionActivityProbe
 import { useExtensionClientInit } from '../../hooks/useExtensionClientInit';
 import { isExtensionMessage } from '../../message/utils';
 import { reloadManager } from '../../utils/reload';
-import { isRuntimeStale } from '../../utils/runtime';
 import { useExtensionContext } from './ExtensionSetup';
 
 export interface ExtensionClientContextValue {
@@ -42,7 +39,6 @@ type Props = {
 
 export const ExtensionClient: FC<Props> = ({ children, onWorkerMessage }) => {
     const core = usePassCore();
-    const config = usePassConfig();
     const { frameUrl, port, senderTabId, defaultItemName } = useExtensionContext();
 
     const activityProbe = useExtensionActivityProbe();
@@ -65,8 +61,6 @@ export const ExtensionClient: FC<Props> = ({ children, onWorkerMessage }) => {
                             }
                         );
                     }
-
-                    setSentryUID(state.UID);
                 },
                 onSettingsChange: (settings) => core.theme.setState(settings.theme ?? PASS_DEFAULT_THEME),
             }),
@@ -75,20 +69,6 @@ export const ExtensionClient: FC<Props> = ({ children, onWorkerMessage }) => {
     );
 
     useEffect(() => {
-        if (BUILD_TARGET !== 'firefox') {
-            sentry({
-                config,
-                denyUrls: [],
-                sentryConfig: {
-                    host: new URL(config.API_URL).host,
-                    release: config.APP_VERSION,
-                    environment: `browser-pass::${core.endpoint}`,
-                },
-                beforeSendIgnore: isRuntimeStale,
-                setupIgnore: () => false,
-            });
-        }
-
         core.setExtensionClientState?.({
             url: frameUrl,
             tabId: senderTabId,
@@ -112,7 +92,7 @@ export const ExtensionClient: FC<Props> = ({ children, onWorkerMessage }) => {
         () => ({
             lock: () => {
                 AppStateManager.reset();
-                AppStateManager.setStatus(AppStatus.SESSION_LOCKED);
+                AppStateManager.setStatus(AppStatus.PASSWORD_LOCKED);
                 dispatch(lock());
             },
             logout: ({ soft }) => {

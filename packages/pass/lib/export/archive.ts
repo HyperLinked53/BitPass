@@ -21,9 +21,12 @@ import {
 type ExportFileStream = InputWithoutMeta | InputWithSizeMeta;
 export type ExportGenerator = AsyncGenerator<ExportFileStream>;
 
+/** Folder name of the file format, whatever this build is called */
+const ARCHIVE_ROOT = 'Proton Pass';
+
 export const archivePath = (filename: string, subpath?: string) => {
-    if (!subpath) return `${PASS_APP_NAME}/${filename}`;
-    return `${PASS_APP_NAME}/${subpath}/${sanitizeFileName(filename)}`;
+    if (!subpath) return `${ARCHIVE_ROOT}/${filename}`;
+    return `${ARCHIVE_ROOT}/${subpath}/${sanitizeFileName(filename)}`;
 };
 
 export const getArchiveName = (format: string) => {

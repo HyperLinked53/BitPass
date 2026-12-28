@@ -76,7 +76,7 @@ export const LobbyContent: FC<Props> = ({
     /** Resolved from the crypto material rather than the `offlineEnabled` setting:
      * synchronous, so the unlock form is never disabled while a read settles, and
      * immune to a settings read failing into defaults that read as "disabled". */
-    const offlineEnabled = Boolean(authStore?.hasOfflineComponents());
+    const offlineEnabled = EXTENSION_BUILD || Boolean(authStore?.hasOfflineComponents());
 
     const hasExtraPassword = Boolean(authStore?.getExtraPassword());
     const isSSO = Boolean(authStore?.getSSO());
@@ -149,8 +149,7 @@ export const LobbyContent: FC<Props> = ({
                                     sso: c('Info').t`Unlock ${PASS_SHORT_APP_NAME} with your backup password`,
                                     extra: c('Info').t`Unlock ${PASS_SHORT_APP_NAME} with your extra password`,
                                     twoPwd: c('Info').t`Unlock ${PASS_SHORT_APP_NAME} with your second password`,
-                                    default: c('Info')
-                                        .t`Unlock ${PASS_SHORT_APP_NAME} with your ${BRAND_NAME} password`,
+                                    default: `Unlock ${PASS_SHORT_APP_NAME} with your master password`,
                                 });
                             case AppStatus.BIOMETRICS_LOCKED:
                                 return c('Info').t`Unlock ${PASS_SHORT_APP_NAME} with biometrics`;

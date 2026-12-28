@@ -159,8 +159,8 @@ const getSettingsSections = ({
                     onChange: (checked) => onSettingsUpdate({ autosuggest: { passwordCopy: checked } }),
                 },
                 {
-                    label: c('Label').t`Email aliases`,
-                    description: c('Info').t`${PASS_APP_NAME} will suggest creating an email alias on sign-up forms.`,
+                    label: c('Label').t`Email`,
+                    description: c('Info').t`${PASS_APP_NAME} will suggest your account email on sign-up forms.`,
                     checked: settings.autosuggest.email,
                     onChange: (checked) => onSettingsUpdate({ autosuggest: { email: checked } }),
                 },
@@ -191,7 +191,7 @@ const getSettingsSections = ({
                 {
                     label: c('Label').t`Show website favicons`,
                     description: c('Info')
-                        .t`${PASS_APP_NAME} will display the item favicon via ${BRAND_NAME} anonymized image proxy.`,
+                        .t`${PASS_APP_NAME} will display the item favicon from ${BRAND_NAME}'s icon service, which receives the domain of the website.`,
                     checked: settings.loadDomainImages,
                     onChange: (loadDomainImages) => onSettingsUpdate({ loadDomainImages }),
                 },

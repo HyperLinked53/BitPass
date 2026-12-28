@@ -8,6 +8,8 @@ import type { Maybe } from '@proton/pass/types/utils';
 import type { TabId } from '@proton/pass/types/worker/runtime';
 import { logger } from '@proton/pass/utils/logger';
 
+import type { BitwardenClient } from '../../../lib/bitwarden/client';
+import { credentialIdToBytes, passkeyToRust, readCounter, withBitwardenAaguid } from '../../../lib/bitwarden/passkey';
 import { webauthnFetcher } from '../../../lib/utils/webauthn';
 import { WorkerMessageType } from '../../../types/messages';
 import WorkerMessageBroker from '../channel';
@@ -40,7 +42,7 @@ const getTabURL = async (tabID?: TabId): Promise<Maybe<URL>> => {
     if (tabUrl) return new URL(tabUrl);
 };
 
-export const createPasskeyService = () => {
+export const createPasskeyService = (client: BitwardenClient) => {
     const init = withContext(async (ctx) => {
         await ctx.service.core.register_webauthn_fetcher(webauthnFetcher);
         logger.info('[PasskeyService] Registered webauthn fetcher');
@@ -68,6 +70,10 @@ export const createPasskeyService = () => {
 
             logger.debug(`[PasskeyService] registration on ${tabUrl.origin}`);
             const response = await ctx.service.core.generate_passkey(tabUrl.origin, request, true);
+            const attestation = response.credential.response;
+            response.attestation_object = withBitwardenAaguid(response.attestation_object);
+            attestation.attestation_object = withBitwardenAaguid(attestation.attestation_object);
+            attestation.authenticator_data = withBitwardenAaguid(attestation.authenticator_data);
 
             return { intercept: true, response };
         })
@@ -87,13 +93,25 @@ export const createPasskeyService = () => {
             const item = selectItem<'login'>(shareId, itemId)(state);
             if (!item) throw new Error(c('Error').t`Unknown item`);
 
-            const { passkeys } = item.data.content;
-            const passkey = passkeys?.find((pk) => credentialId === pk.credentialId);
+            const displayed = item.data.content.passkeys?.some((pk) => credentialId === pk.credentialId);
+            if (!displayed) throw new Error(c('Error').t`Unknown passkey`);
+
+            /** The private key is not in the store: it's only decrypted here, to sign */
+            const { views } = await client.decrypt([client.getCipher(itemId)]);
+            const passkey = views[0]?.login?.fido2Credentials?.find(
+                (pk) => credentialIdToBytes(pk.credentialId).toBase64() === credentialId
+            );
             if (!passkey) throw new Error(c('Error').t`Unknown passkey`);
 
             logger.debug(`[PasskeyService] authentication on ${tabUrl.origin}`);
-            const content = Uint8Array.fromBase64(passkey.content);
+            const content = await passkeyToRust(passkey);
             const response = await ctx.service.core.resolve_passkey_challenge(tabUrl.origin, content, request, true);
+
+            /** Sites may refuse a counter that does not increase */
+            if (Number(passkey.counter) > 0) {
+                passkey.counter = String(readCounter(response.credential.response.authenticator_data));
+                await client.saveCipher(views[0]);
+            }
 
             return { intercept: true, response };
         })

@@ -10,12 +10,10 @@ import { createPassThemeManager } from '@proton/pass/components/Layout/Theme/The
 import type { PassThemeOption } from '@proton/pass/components/Layout/Theme/types';
 import { UnlockProvider } from '@proton/pass/components/Lock/UnlockProvider';
 import type { PassConfig } from '@proton/pass/hooks/usePassConfig';
-import { getRequestIDHeaders } from '@proton/pass/lib/api/fetch-controller';
 import { imageResponsetoDataURL } from '@proton/pass/lib/api/images';
 import type { UnlockDTO } from '@proton/pass/lib/auth/lock/types';
 import { createAuthStore, exposeAuthStore } from '@proton/pass/lib/auth/store';
 import { getExtensionLocalStorage } from '@proton/pass/lib/extension/storage';
-import { getWebStoreUrl } from '@proton/pass/lib/extension/utils/browser';
 import browser from '@proton/pass/lib/globals/browser';
 import { createI18nService } from '@proton/pass/lib/i18n/service';
 import { NativeMessageError } from '@proton/pass/lib/native-messaging/errors';
@@ -27,14 +25,15 @@ import type { MaybeNull } from '@proton/pass/types/utils';
 import type { ClientEndpoint } from '@proton/pass/types/worker/runtime';
 import type { LocalStoreData } from '@proton/pass/types/worker/state';
 import { prop } from '@proton/pass/utils/fp/lens';
+import { serialize } from '@proton/pass/utils/object/serialize';
 import { createMemoryStore } from '@proton/pass/utils/store';
 import noop from '@proton/utils/noop';
 
 import config from '../../../app/config';
 import { sendTelemetryEvent } from '../../../app/content/utils/telemetry';
 import locales from '../../../app/locales';
-import { API_PROXY_URL } from '../../../app/worker/constants.runtime';
 import { WorkerMessageType } from '../../../types/messages';
+import type { BitwardenAccount } from '../../bitwarden/client';
 import { resolveMessageFactory, sendMessage } from '../../message/send-message';
 import { createConnectivityProxy } from '../../services/connectivity.proxy';
 import { createCoreServiceBridge } from '../../services/core.bridge';
@@ -109,35 +108,13 @@ const getPassCoreProviderProps = (
                 response.type === 'success' ? response : null
             ),
 
+        /** Same service as Bitwarden's own extension. Only used when "show website icons" is on. */
         getDomainImage: async (domain, signal) => {
-            const basePath = BUILD_TARGET === 'firefox' || BUILD_TARGET === 'safari' ? config.API_URL : API_PROXY_URL;
-            const url = `core/v4/images/logo?Domain=${domain}&Size=32&Mode=light&MaxScaleUpFactor=4`;
-            const requestUrl = `${basePath}/${url}`;
-
-            if (BUILD_TARGET === 'safari') {
-                return sendMessage.on(
-                    messageFactory({ type: WorkerMessageType.FETCH_DOMAINIMAGE, payload: { url: requestUrl } }),
-                    (res) => {
-                        if (res.type === 'error') throw new Error(res.error);
-                        return res.result;
-                    }
-                );
-            }
-
-            const [headers, requestId] = BUILD_TARGET === 'chrome' ? getRequestIDHeaders() : [];
-
-            if (BUILD_TARGET === 'chrome') {
-                signal.onabort = () =>
-                    sendMessage(
-                        messageFactory({
-                            type: WorkerMessageType.FETCH_ABORT,
-                            payload: { requestId: requestId! },
-                        })
-                    );
-            }
-
-            /* Forward the abort signal to the extension service worker. */
-            return fetch(requestUrl, { signal, headers }).then(imageResponsetoDataURL);
+            const account = await getExtensionLocalStorage<LocalStoreData>().getItem('bwAccount');
+            if (!account) return;
+            const { server }: BitwardenAccount = JSON.parse(account);
+            const url = `${server.icons}/${encodeURIComponent(domain)}/icon.png`;
+            return fetch(url, { signal, credentials: 'omit', referrerPolicy: 'no-referrer' }).then(imageResponsetoDataURL);
         },
 
         getLogs: () =>
@@ -145,12 +122,23 @@ const getPassCoreProviderProps = (
                 res.type === 'success' ? res.logs : []
             ),
 
-        getLiteForkSelector: () =>
-            sendMessage.on(messageFactory({ type: WorkerMessageType.AUTH_LITE_FORK }), (res) =>
-                res.type === 'success' && res.ok ? res.selector : null
-            ),
+        generateUsername: async (website) => {
+            const res = await sendMessage(
+                messageFactory({ type: WorkerMessageType.BITWARDEN_ALIAS_GENERATE, payload: { website } })
+            );
+            if (res.type === 'error') throw new Error(res.error);
+            if (res.ok) return res.value;
+            if (!res.setup) throw new Error(res.error ?? 'Something went wrong. Please try again.');
+        },
 
-        getRatingURL: getWebStoreUrl,
+        revealItem: (itemId, password) =>
+            sendMessage.on(
+                messageFactory({
+                    type: WorkerMessageType.BITWARDEN_REVEAL,
+                    payload: { itemId, password: serialize(password) },
+                }),
+                (res) => res.type === 'success' && res.ok
+            ),
 
         onLink: (url, options) => {
             if (!assertTabsAPIAvailable(endpoint)) return window.open(url, '_BLANK');

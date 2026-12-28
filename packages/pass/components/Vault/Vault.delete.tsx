@@ -55,7 +55,7 @@ export const VaultDelete: FC<Props> = ({ vault, onClose, onSubmit }) => {
             disabled={!form.isValid}
             submitText={c('Action').t`Delete`}
             alertText={c('Warning')
-                .t`Vault "${name}" and all its items will be permanently deleted. You cannot undo this action.`}
+                .t`Folder "${name}" will be deleted. Its items are not deleted: they move to "My Vault".`}
         >
             <FormikProvider value={form}>
                 <Form id={FORM_ID}>

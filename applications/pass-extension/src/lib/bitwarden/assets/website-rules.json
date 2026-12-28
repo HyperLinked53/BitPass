@@ -1,0 +1,549 @@
+{
+    "version": "2",
+    "rules": {
+        "app.hibob.com": {
+            "exclude": [
+                "app-invite-peers-dialog"
+            ]
+        },
+        "web.tresorit.com/admin/groups": {
+            "exclude": [
+                "body"
+            ]
+        },
+        "login.live.com": {
+            "include": [
+                {
+                    "selector": [
+                        "form[data-testid=\"passwordEntryForm\"]"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "input[type=\"hidden\"][name=\"login\"]"
+                            ],
+                            "fieldType": "username-hidden"
+                        },
+                        {
+                            "selector": [
+                                "input[type=\"password\"][id=\"passwordEntry\"]"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "www.reddit.com": {
+            "include": [
+                {
+                    "selector": [
+                        "#login > auth-flow-modal"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "faceplate-text-input#login-username",
+                                "input"
+                            ],
+                            "fieldType": "email"
+                        },
+                        {
+                            "selector": [
+                                "faceplate-text-input#login-password",
+                                "input"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                },
+                {
+                    "selector": [
+                        "#register auth-flow-modal[pagename=\"register_email\"]"
+                    ],
+                    "formType": "register",
+                    "fields": [
+                        {
+                            "selector": [
+                                "faceplate-text-input#register-email",
+                                "input"
+                            ],
+                            "fieldType": "email"
+                        }
+                    ]
+                },
+                {
+                    "selector": [
+                        "#register auth-flow-modal[pagename=\"register_username_and_password\"]"
+                    ],
+                    "formType": "register",
+                    "fields": [
+                        {
+                            "selector": [
+                                "faceplate-text-input#register-password",
+                                "input"
+                            ],
+                            "fieldType": "new-password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "*.signin.aws.amazon.com": {
+            "exclude": [
+                "input[name=\"account\"][id=\"account\"]"
+            ]
+        },
+        "signin.aws.amazon.com": {
+            "exclude": [
+                "input[name=\"account\"][id=\"account\"]"
+            ]
+        },
+        "www.amazon.{i18n-tld}/ap/signin": {
+            "include": [
+                {
+                    "selector": [
+                        "form[id=\"ap_login_form\"]"
+                    ],
+                    "formType": "login"
+                }
+            ]
+        },
+        "zoom.us/signin": {
+            "include": [
+                {
+                    "selector": [
+                        "[class^=\"UserSign\"] form"
+                    ],
+                    "formType": "login"
+                }
+            ]
+        },
+        "*.zoom.us/signin": {
+            "include": [
+                {
+                    "selector": [
+                        "[class^=\"UserSign\"] form"
+                    ],
+                    "formType": "login"
+                }
+            ]
+        },
+        "account.samsung.com/iam/sign-in/password": {
+            "include": [
+                {
+                    "selector": [
+                        "form"
+                    ],
+                    "formType": "login"
+                }
+            ]
+        },
+        "www.freeletics.com/en/auth/login": {
+            "exclude": [
+                "input[id=\"login-prefix\"][autocomplete=\"new-password\"]"
+            ]
+        },
+        "inba.appkb.ch/authn/signin": {
+            "include": [
+                {
+                    "selector": [
+                        "#signin"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "#signin_password"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "account.lenovo.com": {
+            "include": [
+                {
+                    "selector": [
+                        "[componentname=\"mt-login\"] div.signIn"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "#inputField.signIn_input_text[autocomplete=\"new-password\"]"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "{*,*.*}.netsuite.com": {
+            "include": [
+                {
+                    "selector": [
+                        "[data-current-page=\"loginChallenge_app\"]"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "[n-login-id=\"login-verification-code\"] > input[type=\"tel\"]"
+                            ],
+                            "fieldType": "otp"
+                        }
+                    ]
+                }
+            ]
+        },
+        "giris.turkiye.gov.tr": {
+            "include": [
+                {
+                    "selector": [
+                        "form[id=\"loginForm\"][name=\"sifreGirisForm\"]"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "input[type=\"number\"][name=\"tridField\"]"
+                            ],
+                            "fieldType": "username"
+                        },
+                        {
+                            "selector": [
+                                "input[type=\"password\"][name=\"egpField\"]"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "accounts.google.com/v3/signin": {
+            "include": [
+                {
+                    "selector": [
+                        "c-wiz[data-allow-sign-up-types=\"true\"] > main[jsshadow]"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "input[type=\"email\"][id=\"identifierId\"][name=\"identifier\"]"
+                            ],
+                            "fieldType": "email"
+                        }
+                    ]
+                },
+                {
+                    "selector": [
+                        "main[jsshadow]:has(input[name=\"Passwd\"])"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "input[name=\"Passwd\"]"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "aina.elenia.fi/login": {
+            "include": [
+                {
+                    "selector": [
+                        "form"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "input[type=\"text\"][inputmode=\"email\"]"
+                            ],
+                            "fieldType": "email"
+                        }
+                    ]
+                }
+            ]
+        },
+        "identity.walmart.com": {
+            "include": [
+                {
+                    "selector": [
+                        "form#sign-in-form"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "input[type=\"text\"][autocomplete=\"off\"][name*=\"email\"]"
+                            ],
+                            "fieldType": "email"
+                        }
+                    ]
+                }
+            ]
+        },
+        "ok.ru": {
+            "include": [
+                {
+                    "selector": [
+                        "vkid-form-adapter.auth-login_vkid-form-adapter"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "input[type=\"text\"][name=\"st.email\"]"
+                            ],
+                            "fieldType": "email"
+                        },
+                        {
+                            "selector": [
+                                "input[type=\"password\"][name=\"st.password\"]"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "accounts.ard.de": {
+            "exclude": [
+                "form:has(input[data-pin=\"true\"][type=\"password\"][inputmode=\"numeric\"][aria-label=\"pin\"])"
+            ]
+        },
+        "x.com": {
+            "include": [
+                {
+                    "selector": [
+                        "main form:has(input[autocomplete=\"username webauthn\"]):has(input[type=\"password\"])"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "input[autocomplete=\"username webauthn\"]"
+                            ],
+                            "fieldType": "email"
+                        }
+                    ]
+                }
+            ]
+        },
+        "servicedesk.globaz.ch/s/portail_client": {
+            "include": [
+                {
+                    "selector": [
+                        ".dlgBoxUl"
+                    ],
+                    "formType": "login"
+                }
+            ]
+        },
+        "idp.unibo.it": {
+            "include": [
+                {
+                    "selector": [
+                        "form[id=\"loginForm\"]"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "input[id=\"passwordInput\"]"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "protonvpn.com": {
+            "exclude": [
+                "[data-id=\"search\"] input"
+            ]
+        },
+        "mail.proton.me": {
+            "exclude": [
+                "#search-keyword"
+            ]
+        },
+        "www.bancsabadell.com/bsnacional/ca/empreses/login": {
+            "include": [
+                {
+                    "selector": [
+                        "bs-login-classics#login",
+                        "#corporate-panel > bs-form"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "#username"
+                            ],
+                            "fieldType": "username"
+                        },
+                        {
+                            "selector": [
+                                "#password"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "www.bancsabadell.com/bsnacional/es/empresas/login": {
+            "include": [
+                {
+                    "selector": [
+                        "bs-login-classics#login",
+                        "#corporate-panel > bs-form"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "#username"
+                            ],
+                            "fieldType": "username"
+                        },
+                        {
+                            "selector": [
+                                "#password"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "www.bancsabadell.com/bsnacional/en/business/login": {
+            "include": [
+                {
+                    "selector": [
+                        "bs-login-classics#login",
+                        "#corporate-panel > bs-form"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "#username"
+                            ],
+                            "fieldType": "username"
+                        },
+                        {
+                            "selector": [
+                                "#password"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "www.bancsabadell.com/bsnacional/ca/particulars/login": {
+            "include": [
+                {
+                    "selector": [
+                        "bs-login-classics#login",
+                        "#retail-panel > bs-form"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "#username"
+                            ],
+                            "fieldType": "username"
+                        },
+                        {
+                            "selector": [
+                                "#password"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "www.bancsabadell.com/bsnacional/es/particulares/login": {
+            "include": [
+                {
+                    "selector": [
+                        "bs-login-classics#login",
+                        "#retail-panel > bs-form"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "#username"
+                            ],
+                            "fieldType": "username"
+                        },
+                        {
+                            "selector": [
+                                "#password"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "www.bancsabadell.com/bsnacional/en/personal/login": {
+            "include": [
+                {
+                    "selector": [
+                        "bs-login-classics#login",
+                        "#retail-panel > bs-form"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "#username"
+                            ],
+                            "fieldType": "username"
+                        },
+                        {
+                            "selector": [
+                                "#password"
+                            ],
+                            "fieldType": "password"
+                        }
+                    ]
+                }
+            ]
+        },
+        "admin.webex.com": {
+            "include": [
+                {
+                    "selector": [
+                        "webex-auth-feature-layout form"
+                    ],
+                    "formType": "login",
+                    "fields": [
+                        {
+                            "selector": [
+                                "input[name=\"email\"]"
+                            ],
+                            "fieldType": "email"
+                        }
+                    ]
+                }
+            ]
+        }
+    }
+}

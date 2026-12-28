@@ -71,30 +71,21 @@ export const LockSetup: FC<Props> = ({ noTTL = false }) => {
                                   label: (
                                       <span className="block">
                                           {c('Label').t`None`}
-                                          <span className="block color-weak text-sm">{c('Info')
-                                              .t`${PASS_APP_NAME} will always be accessible`}</span>
+                                          <span className="block color-weak text-sm">
+                                              Stays unlocked until the browser is closed
+                                          </span>
                                       </span>
                                   ),
                                   value: LockMode.NONE,
                               },
                           ]
                         : []),
-                    {
-                        label: (
-                            <span className="block">
-                                {c('Label').t`PIN code`}
-                                <span className="block color-weak text-sm">{c('Info')
-                                    .t`Online access to ${PASS_APP_NAME} will require a PIN code. You'll be logged out after 3 failed attempts.`}</span>
-                            </span>
-                        ),
-                        value: LockMode.SESSION,
-                    },
                     ...(password.enabled
                         ? [
                               {
                                   label: (
                                       <span className="block">
-                                          {c('Label').t`Password`}
+                                          Master password
                                           <span className="block color-weak text-sm">
                                               {passwordTypeSwitch({
                                                   sso: c('Info')
@@ -103,8 +94,7 @@ export const LockSetup: FC<Props> = ({ noTTL = false }) => {
                                                       .t`Access to ${PASS_APP_NAME} will always require your extra password.`,
                                                   twoPwd: c('Info')
                                                       .t`Access to ${PASS_APP_NAME} will always require your second password.`,
-                                                  default: c('Info')
-                                                      .t`Access to ${PASS_APP_NAME} will always require your ${BRAND_NAME} password.`,
+                                                  default: `Access to ${PASS_APP_NAME} will require your master password.`,
                                               })}
                                           </span>
                                       </span>

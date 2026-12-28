@@ -21,6 +21,7 @@ import type { TotpCaptureResult } from '../../types/worker/otp';
 import type { ClientEndpoint, TabId } from '../../types/worker/runtime';
 import type { EventDispatcher } from '../../utils/event/dispatcher';
 import type { PassThemeService } from '../Layout/Theme/ThemeService';
+import type { XorObfuscation } from '../../utils/obfuscate/xor';
 
 export interface PopupController {
     /** Opens popup in new window */
@@ -69,6 +70,11 @@ export type PassCoreContextValue = {
     getDomainImage: (domain: string, signal: AbortSignal) => Promise<Maybe<string>>;
     /** Resolves the locally stored app logs */
     getLogs: () => Promise<string[]>;
+    /** Username generator: throws a message for the user, or resolves
+     * nothing when it still has to be set up in the settings (`aliases`) */
+    generateUsername?: (website?: string) => Promise<Maybe<string>>;
+    /** Verifies the master password, and shows the secrets of a re-prompt item for a few minutes */
+    revealItem?: (itemId: string, password: XorObfuscation) => Promise<boolean>;
     /** Forks the current session for the account-lite app and resolves the
      * fork selector, so the upgrade page opens without a new sign-in.
      * Only implemented on clients that cannot rely on a web session. */

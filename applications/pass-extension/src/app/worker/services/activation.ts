@@ -1,6 +1,6 @@
 import type { Permissions, Runtime } from 'webextension-polyfill';
 
-import { MIN_CACHE_VERSION, PASS_EXTENSION_ONBOARDING_PATH, RUNTIME_RELOAD_THROTTLE } from '@proton/pass/constants';
+import { RUNTIME_RELOAD_THROTTLE } from '@proton/pass/constants';
 import { api } from '@proton/pass/lib/api/api';
 import type { AuthSession } from '@proton/pass/lib/auth/session';
 import { authStore } from '@proton/pass/lib/auth/store';
@@ -21,7 +21,6 @@ import { logger } from '@proton/pass/utils/logger';
 import { UNIX_HOUR } from '@proton/pass/utils/time/constants';
 import { getEpoch } from '@proton/pass/utils/time/epoch';
 import noop from '@proton/utils/noop';
-import { semver } from '@proton/utils/semver';
 
 import type { MessageHandlerCallback } from '../../../lib/message/message-broker';
 import { backgroundMessage } from '../../../lib/message/send-message';
@@ -32,7 +31,6 @@ import { resolveDefaultItemNameForTab } from '../../../lib/utils/resolve-default
 import { isVivaldiBrowser } from '../../../lib/utils/vivaldi';
 import type { ClientInitMessage, WorkerMessageWithSender } from '../../../types/messages';
 import { WorkerMessageType } from '../../../types/messages';
-import config from '../../config';
 import WorkerMessageBroker from '../channel';
 import { EXTENSION_KEY } from '../constants';
 import { withContext } from '../context/inject';
@@ -109,16 +107,6 @@ export const createActivationService = () => {
         await handleActivation();
 
         if (details.reason === 'update') {
-            const previous = await ctx.service.storage.local.getItem('version');
-            logger.info(`[Activation] update [before=${previous},after=${VERSION}]`);
-
-            /* clear the cache if the previous cache version does not match
-             * this build's minimum cache version validity. FIXME: use migrations */
-            if (!previous || semver(previous) < semver(MIN_CACHE_VERSION)) {
-                logger.info(`[Activation] update requires cache clear [before=${previous},min=${MIN_CACHE_VERSION}]`);
-                await ctx.service.storage.local.removeItems(['salt', 'state', 'snapshot']);
-            }
-
             void ctx.service.injection.updateScripts();
             ctx.service.spotlight.onUpdate();
 
@@ -128,7 +116,7 @@ export const createActivationService = () => {
         /** NOTE: Safari might trigger the `install` event when clearing the
          * browser cookies/history on the next service-worker reload */
         if (details.reason === 'install') {
-            const hasSession = (await ctx.service.storage.local.getItem('ps')) !== null;
+            const hasSession = (await ctx.service.storage.local.getItem('bwAccount')) !== null;
 
             /** Run updateScripts() before opening the onboarding tab to prevent a harmless console error
              * due to race condition. On fresh extension install, chrome.runtime.id may be undefined,
@@ -136,8 +124,7 @@ export const createActivationService = () => {
             await ctx.service.injection.updateScripts();
 
             if (!hasSession) {
-                const url = `${config.SSO_URL}${PASS_EXTENSION_ONBOARDING_PATH}`;
-
+                const url = browser.runtime.getURL('/settings.html');
                 await browser.tabs.create({ url }).catch(noop);
                 void ctx.service.settings.onInstall();
                 void ctx.service.spotlight.onInstall();

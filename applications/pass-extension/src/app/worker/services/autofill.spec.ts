@@ -1,11 +1,7 @@
 import type { Mock } from 'vitest';
 
-import type { ModelArtifact } from '@proton/pass/lib/extension/model-artifact/model-artifact';
 import { itemBuilder } from '@proton/pass/lib/items/item.builder';
-import { assignedModelIdUpdated } from '@proton/pass/store/actions/creators/assigned-model-id';
-import { sagaEvents } from '@proton/pass/store/events';
 import type { State } from '@proton/pass/store/types';
-import { PassFeature } from '@proton/pass/types/api/features';
 import { AutofillMode } from '@proton/pass/types/protobuf';
 import type { AutofillQueryFilter } from '@proton/pass/types/worker/autofill';
 import { uniqueId } from '@proton/pass/utils/string/unique-id';
@@ -36,8 +32,6 @@ describe('AutofillService', () => {
     const subFrameId = 7;
     const username = 'victim@proton.test';
     const password = uniqueId();
-    const artifact = (modelId: string): ModelArtifact =>
-        ({ modelId, arch: 'rf', weights: {}, dictionary: {} }) as ModelArtifact;
 
     let state: State;
     let authorized: boolean;
@@ -101,7 +95,6 @@ describe('AutofillService', () => {
 
     afterEach(() => {
         WorkerContext.clear();
-        sagaEvents.unsubscribe();
     });
 
     describe('`AUTOFILL_LOGIN_QUERY`', () => {
@@ -228,140 +221,7 @@ describe('AutofillService', () => {
         });
     });
 
-    describe('`assignedModelId`', () => {
-        test('Resolves the bundled model ID before the registry has been hydrated', () => {
-            expect(service.getAssignedModelId()).toBe(BUNDLED_MODEL_ID);
-        });
-
-        test('Dispatches the group-specific resolved model ID on `model-registry::resolved`', async () => {
-            await sagaEvents.publishAsync({
-                type: 'model-registry::resolved',
-                data: { 'control@2': '2026.10.1-lr', 'challenger@2': '2026.10.2-rf' },
-            });
-
-            expect(dispatch).toHaveBeenCalledWith(assignedModelIdUpdated('2026.10.1-lr'));
-            expect(service.getAssignedModelId()).toBe('2026.10.1-lr');
-        });
-
-        test('Falls back to the bundled model ID when the resolved registry has no entry for the group', async () => {
-            await sagaEvents.publishAsync({
-                type: 'model-registry::resolved',
-                data: { 'challenger@2': '2026.10.2-rf' },
-            });
-
-            expect(dispatch).toHaveBeenCalledWith(assignedModelIdUpdated(BUNDLED_MODEL_ID));
-            expect(service.getAssignedModelId()).toBe(BUNDLED_MODEL_ID);
-        });
-
-        test('Dispatches the resolved model ID from the hydrated registry on `init`', async () => {
-            getItems.mockResolvedValueOnce({
-                modelRegistry: JSON.stringify({ 'control@2': '2026.10.1-lr', 'challenger@2': '2026.10.2-rf' }),
-            });
-
-            await service.init();
-
-            expect(dispatch).toHaveBeenCalledWith(assignedModelIdUpdated('2026.10.1-lr'));
-            expect(service.getAssignedModelId()).toBe('2026.10.1-lr');
-        });
-
-        test('Reads the experiment group from the live store rather than assuming `control`', async () => {
-            state.user.featureVariants = {
-                [PassFeature.PassAutofillModelExperimentGroup]: { name: 'challenger', payload: null },
-            };
-
-            await sagaEvents.publishAsync({
-                type: 'model-registry::resolved',
-                data: { 'control@2': '2026.10.1-lr', 'challenger@2': '2026.10.2-rf' },
-            });
-
-            expect(dispatch).toHaveBeenCalledWith(assignedModelIdUpdated('2026.10.2-rf'));
-            expect(service.getAssignedModelId()).toBe('2026.10.2-rf');
-        });
-    });
-
-    describe('`MODEL_ARTIFACT_REQUEST`', () => {
-        const queryModelArtifact = () =>
-            sendMessage(contentScriptMessage({ type: WorkerMessageType.MODEL_ARTIFACT_REQUEST }));
-
-        test('Responds with `null` before any model is assigned', async () => {
-            const result = await queryModelArtifact();
-            expectMessageSuccess(result);
-            expect(result.artifact).toBeNull();
-        });
-
-        test('Responds with `null` when the assigned model has not been fetched yet', async () => {
-            await sagaEvents.publishAsync({
-                type: 'model-registry::resolved',
-                data: { 'control@2': '2026.10.1-lr', 'challenger@2': '2026.10.2-rf' },
-            });
-
-            const result = await queryModelArtifact();
-            expectMessageSuccess(result);
-            expect(result.artifact).toBeNull();
-        });
-
-        test('Responds with the cached artifact for the currently-assigned model', async () => {
-            await sagaEvents.publishAsync({
-                type: 'model-registry::resolved',
-                data: { 'control@2': '2026.10.1-lr', 'challenger@2': '2026.10.2-rf' },
-            });
-            await sagaEvents.publishAsync({ type: 'model-artifact::resolved', data: artifact('2026.10.1-lr') });
-
-            const result = await queryModelArtifact();
-            expectMessageSuccess(result);
-            expect(result.artifact).toEqual(artifact('2026.10.1-lr'));
-        });
-    });
-
-    describe('`modelArtifact`', () => {
-        test('Returns null before any model artifact has been resolved', () => {
-            expect(service.getModelArtifact('2026.8.2475-lr')).toBeNull();
-        });
-
-        test('Persists and exposes the artifact on `model-artifact::resolved`', async () => {
-            await sagaEvents.publishAsync({ type: 'model-artifact::resolved', data: artifact('2026.8.2475-lr') });
-
-            expect(service.getModelArtifact('2026.8.2475-lr')).toEqual(artifact('2026.8.2475-lr'));
-            expect(setItem).toHaveBeenCalledWith(
-                'modelArtifacts',
-                JSON.stringify({ '2026.8.2475-lr': artifact('2026.8.2475-lr') })
-            );
-        });
-
-        test('Evicts the oldest cached artifact beyond 2 models', async () => {
-            await sagaEvents.publishAsync({ type: 'model-artifact::resolved', data: artifact('model-a') });
-            await sagaEvents.publishAsync({ type: 'model-artifact::resolved', data: artifact('model-b') });
-            await sagaEvents.publishAsync({ type: 'model-artifact::resolved', data: artifact('model-c') });
-
-            expect(service.getModelArtifact('model-a')).toBeNull();
-            expect(service.getModelArtifact('model-b')).toEqual(artifact('model-b'));
-            expect(service.getModelArtifact('model-c')).toEqual(artifact('model-c'));
-        });
-
-        test('Hydrates the cached artifacts on `init`', async () => {
-            getItems.mockResolvedValueOnce({
-                modelArtifacts: JSON.stringify({ '2026.8.2475-lr': artifact('2026.8.2475-lr') }),
-            });
-
-            await service.init();
-
-            expect(service.getModelArtifact('2026.8.2475-lr')).toEqual(artifact('2026.8.2475-lr'));
-        });
-    });
-
     describe('`queryTabLoginForms`', () => {
-        test('Falls back to the assigned model, not `n/a`, when the content-script query fails', async () => {
-            browser.tabs.sendMessage.mockRejectedValue(new Error('no receiving end'));
-            await sagaEvents.publishAsync({
-                type: 'model-registry::resolved',
-                data: { 'control@2': '2026.10.1-lr', 'challenger@2': '2026.10.2-rf' },
-            });
-
-            const result = await service.queryTabLoginForms(1);
-
-            expect(result.telemetry).toEqual({ pageLanguage: 'n/a', modelVersion: '2026.10.1-lr' });
-        });
-
         test('Falls back to the bundled model when the query fails and no model is assigned', async () => {
             browser.tabs.sendMessage.mockRejectedValue(new Error('no receiving end'));
 

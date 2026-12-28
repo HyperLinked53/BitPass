@@ -5,6 +5,7 @@ import { intoSelectedItem } from '@proton/pass/lib/items/item.utils';
 import { itemCreate, itemEdit } from '@proton/pass/store/actions/creators/item';
 import type { State } from '@proton/pass/store/types';
 import { PassFeature } from '@proton/pass/types/api/features';
+import { ItemFlag } from '@proton/pass/types/data/items';
 import { ShareRole } from '@proton/pass/types/data/shares';
 import { AutofillMode } from '@proton/pass/types/protobuf';
 import { AutosaveMode } from '@proton/pass/types/worker/autosave';
@@ -33,7 +34,6 @@ import { WorkerContext } from '../context/inject';
 import { createAutoSaveService } from './autosave';
 
 vi.mock('../channel');
-vi.mock('../../config', () => ({ default: { SSO_URL: 'https://account.proton.me' } }));
 vi.mock('../../../lib/utils/webauthn', () => ({ fetchRelatedOrigins: vi.fn() }));
 
 const { default: WorkerMessageBroker } = (await import('../channel')) as typeof ChannelMock;
@@ -102,22 +102,25 @@ describe('AutosaveService [worker]', () => {
             });
         });
 
-        describe('current Proton account detection', () => {
-            const protonSubmission = { ...submission, domain: 'proton.me', url: 'https://account.proton.me/login' };
+        describe('current Bitwarden account detection', () => {
+            const bitwardenSubmission = {
+                ...submission,
+                domain: 'bitwarden.com',
+                url: 'https://vault.bitwarden.com/#/login',
+            };
 
             const getStateWithUser = () => {
                 const state = getMockState();
-                state.user.user = { Name: 'john', Email: 'john@proton.me' } as any;
-                state.user.addresses = { addressId: { Email: 'john.doe@pm.me' } } as any;
+                state.user.user = { Email: 'john@mail.com' } as any;
                 return state;
             };
 
-            test.each(['john', 'John@proton.me', 'john.doe@pm.me', 'johndoe@pm.me'])(
-                'should flag login for current account `%s` on proton domain',
+            test.each(['john@mail.com', 'John@mail.com'])(
+                'should flag login for current account `%s` on Bitwarden domain',
                 (userIdentifier) => {
                     store.getState.mockReturnValueOnce(getStateWithUser());
                     const result = autosave.resolve({
-                        ...protonSubmission,
+                        ...bitwardenSubmission,
                         data: { ...submission.data, userIdentifier },
                     });
                     expect(result).toEqual({
@@ -127,25 +130,39 @@ describe('AutosaveService [worker]', () => {
                 }
             );
 
-            test('should not flag login for another proton account', () => {
+            test('should not flag login for another Bitwarden account', () => {
                 store.getState.mockReturnValueOnce(getStateWithUser());
-                const data = { ...submission.data, userIdentifier: 'jane@proton.me' };
-                const result = autosave.resolve({ ...protonSubmission, data });
+                const data = { ...submission.data, userIdentifier: 'jane@mail.com' };
+                const result = autosave.resolve({ ...bitwardenSubmission, data });
                 expect(result).toEqual({
                     shouldPrompt: true,
                     data: { type: AutosaveMode.NEW, isCurrentProtonAccount: false },
                 });
             });
 
-            test('should not flag current account email on non-proton domain', () => {
+            test('should not flag current account email on other domains', () => {
                 store.getState.mockReturnValueOnce(getStateWithUser());
-                const data = { ...submission.data, userIdentifier: 'john@proton.me' };
+                const data = { ...submission.data, userIdentifier: 'john@mail.com' };
                 const result = autosave.resolve({ ...submission, data });
                 expect(result).toEqual({
                     shouldPrompt: true,
                     data: { type: AutosaveMode.NEW, isCurrentProtonAccount: false },
                 });
             });
+        });
+
+        test('should not prompt when a masked item could already hold the credentials', () => {
+            const item = itemBuilder('login');
+            item.get('content')
+                .set('itemEmail', submission.data.userIdentifier)
+                .set('autofillUrls', [{ url: 'https://domain.com/', mode: AutofillMode.Default }]);
+
+            const revision = getMockItemRevision({ data: item.data, flags: ItemFlag.Masked });
+            const state = getMockState();
+            state.items.byShareId[mockShareId][revision.itemId] = revision;
+            store.getState.mockReturnValueOnce(state);
+
+            expect(autosave.resolve(submission)).toEqual({ shouldPrompt: false });
         });
 
         test('should not prompt if form credentials are invalid', () => {
@@ -921,7 +938,7 @@ describe('AutosaveService [worker]', () => {
         });
 
         test('should not offer it when only the password matches', async () => {
-            addFacebookLogin({ email: 'jane@proton.me' });
+            addFacebookLogin({ email: 'jane@mail.com' });
             expect(await requestRelatedLogins()).toEqual([]);
             expect(fetcher).not.toHaveBeenCalled();
         });
@@ -1014,7 +1031,7 @@ describe('AutosaveService [worker]', () => {
             });
 
             test('should not offer it when only the password matches', async () => {
-                addLoginWithoutWebsite({ email: 'jane@proton.me' });
+                addLoginWithoutWebsite({ email: 'jane@mail.com' });
                 expect(await requestRelatedLogins()).toEqual([]);
             });
 

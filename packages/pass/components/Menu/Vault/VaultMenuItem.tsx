@@ -214,36 +214,38 @@ export const VaultMenuItem = memo(
                                     </ButtonLike>
                                 </MaybeTooltip>
                             )}
-                            <ButtonLike
-                                as="div"
-                                pill
-                                icon={vault.targetMembers <= 1}
-                                size="small"
-                                color="weak"
-                                onClick={shareButton.action}
-                                shape="solid"
-                                title={shareButton.label}
-                                className={clsx(
-                                    !(selected || vault.shared) &&
-                                        'group-hover:opacity-100 group-hover:opacity-100-no-width',
-                                    'relative mr-3'
-                                )}
-                                style={{ color: 'var(--text-weak)' }}
-                            >
-                                {notification && (
-                                    <IcExclamationCircleFilled
-                                        size={4}
-                                        className="absolute top-custom right-custom"
-                                        style={{
-                                            '--top-custom': '-1px',
-                                            '--right-custom': '-1px',
-                                            color: 'var(--signal-danger)',
-                                        }}
-                                    />
-                                )}
-                                <shareButton.icon />
-                                {vault.targetMembers > 1 && <span className="text-sm ml-1">{vault.targetMembers}</span>}
-                            </ButtonLike>
+                            {!EXTENSION_BUILD && (
+                                <ButtonLike
+                                    as="div"
+                                    pill
+                                    icon={vault.targetMembers <= 1}
+                                    size="small"
+                                    color="weak"
+                                    onClick={shareButton.action}
+                                    shape="solid"
+                                    title={shareButton.label}
+                                    className={clsx(
+                                        !(selected || vault.shared) &&
+                                            'group-hover:opacity-100 group-hover:opacity-100-no-width',
+                                        'relative mr-3'
+                                    )}
+                                    style={{ color: 'var(--text-weak)' }}
+                                >
+                                    {notification && (
+                                        <IcExclamationCircleFilled
+                                            size={4}
+                                            className="absolute top-custom right-custom"
+                                            style={{
+                                                '--top-custom': '-1px',
+                                                '--right-custom': '-1px',
+                                                color: 'var(--signal-danger)',
+                                            }}
+                                        />
+                                    )}
+                                    <shareButton.icon />
+                                    {vault.targetMembers > 1 && <span className="text-sm ml-1">{vault.targetMembers}</span>}
+                                </ButtonLike>
+                            )}
                         </>
                     }
                     extraClassname="pr-4"
@@ -288,7 +290,7 @@ export const VaultMenuItem = memo(
                                       />
                                   ),
 
-                                  vault.shared && (
+                                  vault.shared && !EXTENSION_BUILD && (
                                       <DropdownMenuButton
                                           key="vault-manage"
                                           className="flex items-center py-2 px-4"
@@ -298,7 +300,7 @@ export const VaultMenuItem = memo(
                                       />
                                   ),
 
-                                  canInvite && (
+                                  canInvite && !EXTENSION_BUILD && (
                                       <DropdownMenuButton
                                           key="vault-share"
                                           className="flex items-center py-2 px-4"

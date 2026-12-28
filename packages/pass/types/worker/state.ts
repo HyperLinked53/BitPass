@@ -58,10 +58,17 @@ export type SessionStoreData = AuthSession & {
     resumeCount: number;
     resumeAttemptedAt: MaybeNull<number>;
     wasmReported: string[];
+    /** Bitwarden user key: only ever in memory */
+    bwUserKey: string;
 };
 
 export type LocalStoreData = {
     [key: B2BEventsStorageKey]: string;
+    bwAccount: string;
+    bwDevice: string;
+    bwGenerator: string;
+    bwLock: string;
+    bwVault: string;
     encryptedCacheKey?: string;
     features: string;
     featureVariants: string;

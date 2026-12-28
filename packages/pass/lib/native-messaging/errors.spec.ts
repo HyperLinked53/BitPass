@@ -1,3 +1,5 @@
+import { PASS_APP_NAME } from '@proton/shared/lib/constants';
+
 import { NativeMessageErrorType } from '../../types/desktop/extension-unlock-with-desktop';
 import {
     NativeMessageError,
@@ -101,17 +103,17 @@ describe('native-messaging errors', () => {
         test('blames the desktop app outside Safari', () => {
             self.BUILD_TARGET = 'chrome';
             expect(getMessageForNativeMessageError(NativeMessageErrorType.TIMEOUT)).toBe(
-                'The Proton Pass desktop app did not respond in time.'
+                `The ${PASS_APP_NAME} desktop app did not respond in time.`
             );
         });
 
         test('never mentions the desktop app on Safari', () => {
             self.BUILD_TARGET = 'safari';
             expect(getMessageForNativeMessageError(NativeMessageErrorType.TIMEOUT)).toBe(
-                'Proton Pass did not respond in time.'
+                `${PASS_APP_NAME} did not respond in time.`
             );
             expect(getMessageForNativeMessageError(NativeMessageErrorType.HOST_NOT_FOUND)).toBe(
-                'Proton Pass is not responding.'
+                `${PASS_APP_NAME} is not responding.`
             );
             expect(getMessageForNativeMessageError(NativeMessageErrorType.BIOMETRICS_FAILED)).toBe(
                 'Biometric authentication failed.'

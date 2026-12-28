@@ -1,7 +1,5 @@
 import { DEFAULT_PASS_FEATURES } from '@proton/pass/constants';
-import { resolveWebsiteRules } from '@proton/pass/store/actions/creators/rules';
 import type { FeatureFlagAndVariantState, FeatureFlagState, FeatureFlagVariants } from '@proton/pass/store/reducers';
-import { withRevalidate } from '@proton/pass/store/request/enhancers';
 import type { MaybeNull } from '@proton/pass/types/utils';
 import { logger } from '@proton/pass/utils/logger';
 
@@ -71,11 +69,6 @@ export const createFeatureFlagService = (): FeatureFlagService => {
 
             void service.storage.local.setItem('features', JSON.stringify(features));
             void service.storage.local.setItem('featureVariants', JSON.stringify(variants));
-
-            const currentRuleVersion = service.autofill.getRules()?.version;
-            const shouldRevalidate = currentRuleVersion !== '2';
-
-            if (shouldRevalidate) service.store.dispatch(withRevalidate(resolveWebsiteRules.intent()));
         }),
     };
 };

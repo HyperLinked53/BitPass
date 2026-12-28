@@ -11,8 +11,6 @@ import { getOrganizationSettings } from '../../actions/creators/organization';
 import type { RootSagaOptions } from '../../types';
 import { coreChannel } from './core/channel.core';
 import watcher, { getEventChannels } from './events.saga';
-import { groupInvitesChannel } from './v1/channel.group-invites';
-import { invitesChannel } from './v1/channel.invites';
 import { shareChannels } from './v1/channel.share';
 import { sharesChannel } from './v1/channel.shares';
 import { userEventsChannel } from './v2/channel.user-events';
@@ -33,18 +31,9 @@ describe('Events saga', () => {
             expect(getEventChannels().next().value).toEqual([coreChannel, userEventsChannel]);
         });
 
-        test('polls V1 channels under `SyncStrategy.LEGACY`', () => {
+        test('polls only the vaults under `SyncStrategy.LEGACY`: Bitwarden has no user events nor invites', () => {
             setSyncStrategy(SyncStrategy.LEGACY);
-            const saga = getEventChannels();
-            saga.next();
-            expect(saga.next(false).value).toEqual([coreChannel, shareChannels, sharesChannel, invitesChannel]);
-        });
-
-        test('adds the group-invites channel when group invites are loaded', () => {
-            setSyncStrategy(SyncStrategy.LEGACY);
-            const saga = getEventChannels();
-            saga.next();
-            expect(saga.next(true).value).toEqual([coreChannel, shareChannels, sharesChannel, invitesChannel, groupInvitesChannel]);
+            expect(getEventChannels().next().value).toEqual([shareChannels, sharesChannel]);
         });
     });
 

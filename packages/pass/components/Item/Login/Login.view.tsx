@@ -35,12 +35,12 @@ export const LoginView: FC<ItemViewProps<'login'>> = (itemViewProps) => {
         >
             {({ onHistory }) => (
                 <>
-                    {perCheckExclusionEnabled && isActive(revision) ? (
+                    {EXTENSION_BUILD ? null : perCheckExclusionEnabled && isActive(revision) ? (
                         <ItemChecks revision={revision} share={share} />
                     ) : (
                         isMonitored(revision) && <ItemReport shareId={shareId} itemId={itemId} />
                     )}
-                    <SecureLinkCardList shareId={shareId} itemId={itemId} />
+                    {!EXTENSION_BUILD && <SecureLinkCardList shareId={shareId} itemId={itemId} />}
                     <LoginContent revision={revision} />
                     <FileAttachmentsContentView revision={revision} />
                     <ItemHistoryStats

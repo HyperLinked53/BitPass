@@ -2,14 +2,7 @@ import type { CCFieldType } from '@protontech/autofill/types';
 import { FormType } from '@protontech/autofill/types';
 
 import { clientBooted } from '@proton/pass/lib/client';
-import {
-    mergeModelArtifactCache,
-    parseModelArtifactCache,
-} from '@proton/pass/lib/extension/model-artifact/model-artifact-cache';
-import type { ModelArtifactCache } from '@proton/pass/lib/extension/model-artifact/model-artifact-cache';
-import { parseModelRegistry, resolveModelId } from '@proton/pass/lib/extension/model-registry/model-registry';
-import type { ModelRegistry } from '@proton/pass/lib/extension/model-registry/model-registry';
-import { compileRules, matchRules, parseRules } from '@proton/pass/lib/extension/rules/rules';
+import { compileRules, matchRules, validateRules } from '@proton/pass/lib/extension/rules/rules';
 import type { CompiledRules } from '@proton/pass/lib/extension/rules/types';
 import browser from '@proton/pass/lib/globals/browser';
 import { deobfuscateItem } from '@proton/pass/lib/items/item.obfuscation';
@@ -24,11 +17,8 @@ import { DEFAULT_RANDOM_PW_OPTIONS } from '@proton/pass/lib/password/constants';
 import type { PrivateDomains } from '@proton/pass/lib/search/types';
 import type { SearchItemsByDomainOptions } from '@proton/pass/lib/urls/types';
 import { isPaidPlan } from '@proton/pass/lib/user/user.predicates';
-import { assignedModelIdUpdated } from '@proton/pass/store/actions/creators/assigned-model-id';
 import { itemAutofilled } from '@proton/pass/store/actions/creators/item';
-import { sagaEvents } from '@proton/pass/store/events';
 import { getInitialSettings } from '@proton/pass/store/reducers/settings';
-import { selectAssignedModelId } from '@proton/pass/store/selectors/assigned-model-id';
 import {
     selectAutofillCCCandidates,
     selectAutofillIdentityCandidates,
@@ -43,20 +33,21 @@ import {
     selectClipboardTTL,
     selectPasswordOptions,
 } from '@proton/pass/store/selectors/settings';
-import { selectAutofillModelExperimentGroup, selectPassPlan } from '@proton/pass/store/selectors/user';
+import { selectPassPlan } from '@proton/pass/store/selectors/user';
 import type { ItemContent, ItemRevision, SelectedItem } from '@proton/pass/types/data/items';
 import type { AutofillPageTelemetryDimensions } from '@proton/pass/types/data/telemetry';
 import type { Maybe, MaybeNull } from '@proton/pass/types/utils';
 import type { CCItemData } from '@proton/pass/types/worker/data';
 import type { FormCredentials } from '@proton/pass/types/worker/form';
 import type { FrameId, TabId } from '@proton/pass/types/worker/runtime';
-import { logger } from '@proton/pass/utils/logger';
 import { deobfuscate } from '@proton/pass/utils/obfuscate/xor';
 import noop from '@proton/utils/noop';
 
 import { backgroundMessage, sendTabMessage } from '../../../lib/message/send-message';
 import type { AutofillableFrame } from '../../../lib/utils/frames';
 import { getAutofillableFrames } from '../../../lib/utils/frames';
+import privateDomains from '../../../lib/bitwarden/assets/private-domains.json';
+import websiteRules from '../../../lib/bitwarden/assets/website-rules.json';
 import { setPopupIconBadge } from '../../../lib/utils/popup';
 import { isContentScriptPort } from '../../../lib/utils/port';
 import { BUNDLED_MODEL_ID } from '../../../lib/utils/version';
@@ -69,14 +60,12 @@ import { createBasicAuthController } from '../listeners/auth-required';
 import { resolveCCFormFields } from './autofill.cc';
 
 type AutofillServiceState = {
-    modelArtifacts: ModelArtifactCache;
-    modelRegistry: MaybeNull<ModelRegistry>;
     privateDomains: PrivateDomains;
     rules: MaybeNull<CompiledRules>;
 };
 
 export const createAutoFillService = () => {
-    const state: AutofillServiceState = { modelArtifacts: {}, modelRegistry: null, privateDomains: null, rules: null };
+    const state: AutofillServiceState = { privateDomains: null, rules: null };
 
     /** Guards sub-frame content-script injection. Gated only on the global
      * killswitch: per-type user settings (eg: `autofill.cc`) are enforced
@@ -88,52 +77,11 @@ export const createAutoFillService = () => {
         return Boolean(!features.PassIFrameKillswitch);
     });
 
-    /** Assigned model, distinct from the one actually used for a given page load. */
-    const getAssignedModelId = withContext((ctx) =>
-        resolveModelId(
-            state.modelRegistry,
-            selectAutofillModelExperimentGroup(ctx.service.store.getState()),
-            BUNDLED_MODEL_ID
-        )
-    );
-
-    /** Recomputes and dispatches `assignedModelId`; call on registry or group changes. */
-    const refreshAssignedModelId = withContext((ctx) => {
-        const modelId = getAssignedModelId();
-        if (modelId !== selectAssignedModelId(ctx.service.store.getState())) {
-            ctx.service.store.dispatch(assignedModelIdUpdated(modelId));
-        }
-    });
-
-    const init = withContext(async (ctx) => {
-        const result = await ctx.service.storage.local.getItems([
-            'websiteRules',
-            'privateDomains',
-            'modelRegistry',
-            'modelArtifacts',
-        ]);
-
-        const rules = parseRules(result.websiteRules ?? null);
-        state.rules = rules ? compileRules(rules) : null;
-        if (state.rules) logger.info(`[AutofillService] Compiled website rules v${rules?.version}`);
-
-        state.privateDomains = result.privateDomains ? new Set(result.privateDomains.split('\n')) : null;
-        if (state.privateDomains) logger.info(`[AutofillService] Hydrated private domains`);
-
-        const parsed = parseModelRegistry(result.modelRegistry ?? null);
-        if (parsed.ok) {
-            state.modelRegistry = parsed.registry;
-            if (state.modelRegistry) logger.info(`[AutofillService] Hydrated model registry`);
-        } else logger.warn(`[AutofillService] ${parsed.error}`);
-
-        const parsedArtifacts = parseModelArtifactCache(result.modelArtifacts ?? null);
-        if (parsedArtifacts.ok) {
-            state.modelArtifacts = parsedArtifacts.cache;
-            if (Object.keys(state.modelArtifacts).length) logger.info(`[AutofillService] Hydrated model artifacts`);
-        } else logger.warn(`[AutofillService] ${parsedArtifacts.error}`);
-
-        refreshAssignedModelId();
-    });
+    /** Website rules and private domains are bundled, instead of being downloaded from Proton */
+    const init = async () => {
+        state.rules = validateRules(websiteRules) ? compileRules(websiteRules) : null;
+        state.privateDomains = new Set(privateDomains);
+    };
 
     const getLoginCandidates = withContext<
         (url: Maybe<string>, options?: SearchItemsByDomainOptions) => ItemRevision<'login'>[]
@@ -249,7 +197,7 @@ export const createAutoFillService = () => {
         const [loginFormDetected, telemetry] = await Promise.all([
             findLoginForm().catch(() => false),
             topFrameResult.then(
-                (result) => result?.telemetry ?? { pageLanguage: 'n/a', modelVersion: getAssignedModelId() }
+                (result) => result?.telemetry ?? { pageLanguage: 'n/a', modelVersion: BUNDLED_MODEL_ID }
             ),
         ]);
 
@@ -504,7 +452,8 @@ export const createAutoFillService = () => {
 
     /** Responds from cache only — never waits on an in-flight fetch, so a page opened before a fetch resolves gets `null`. */
     WorkerMessageBroker.registerMessage(WorkerMessageType.MODEL_ARTIFACT_REQUEST, () => ({
-        artifact: state.modelArtifacts[getAssignedModelId()] ?? null,
+        /** No remote model: content-scripts use the bundled one */
+        artifact: null,
     }));
 
     /* onUpdated will be triggered every time a tab has been loaded with a new url :
@@ -522,44 +471,13 @@ export const createAutoFillService = () => {
         })
     );
 
-    sagaEvents.subscribe(
-        withContext(async (ctx, evt) => {
-            switch (evt.type) {
-                case 'website-rules::resolved':
-                    void ctx.service.storage.local.setItem('websiteRules', JSON.stringify(evt.data));
-                    state.rules = compileRules(evt.data);
-                    break;
-
-                case 'private-domains::resolved':
-                    void ctx.service.storage.local.setItem('privateDomains', evt.data.join('\n'));
-                    state.privateDomains = new Set(evt.data);
-                    break;
-
-                case 'model-registry::resolved':
-                    void ctx.service.storage.local.setItem('modelRegistry', JSON.stringify(evt.data));
-                    state.modelRegistry = evt.data;
-                    refreshAssignedModelId();
-                    break;
-
-                case 'model-artifact::resolved':
-                    state.modelArtifacts = mergeModelArtifactCache(state.modelArtifacts, evt.data);
-                    void ctx.service.storage.local.setItem('modelArtifacts', JSON.stringify(state.modelArtifacts));
-                    break;
-            }
-        })
-    );
-
     return {
         basicAuth: createBasicAuthController(),
         iframeAutofillEnabled,
         init,
         clear,
-        getAssignedModelId,
         getLoginCandidates,
-        getModelArtifact: (modelId: string) => state.modelArtifacts[modelId] ?? null,
-        getModelRegistry: () => state.modelRegistry,
         getRules: () => state.rules,
-        refreshAssignedModelId,
         queryTabLoginForms,
         sync,
     };

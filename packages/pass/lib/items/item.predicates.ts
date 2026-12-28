@@ -69,6 +69,8 @@ export const isHealthCheckSkipped = hasItemFlag(ItemFlag.SkipHealthCheck);
 export const isBreached = hasItemFlag(ItemFlag.EmailBreached);
 export const isMonitored = not(isHealthCheckSkipped);
 export const isDisabledAlias = hasItemFlag(ItemFlag.AliasDisabled);
+/** The worker removed its secrets, until the master password is entered again */
+export const isMasked = hasItemFlag(ItemFlag.Masked);
 export const hasAttachments = hasItemFlag(ItemFlag.HasAttachments);
 export const hasHadAttachments = hasItemFlag(ItemFlag.HasHadAttachments);
 export const isDisabledAliasItem = (item: ItemRevision) => isAliasItem(item.data) && isDisabledAlias(item);

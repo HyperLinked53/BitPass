@@ -32,6 +32,7 @@ import { useGlobalMonitorButton } from '../../../hooks/monitor/useGlobalMonitorB
 import { useItemMonitorChecks } from '../../../hooks/monitor/useItemMonitorChecks';
 import { useFeatureFlag } from '../../../hooks/useFeatureFlag';
 import { useItemLoading } from '../../../hooks/useItemLoading';
+import { isMasked } from '../../../lib/items/item.predicates';
 import { isVaultShare } from '../../../lib/shares/share.predicates';
 import { selectAllVaults } from '../../../store/selectors/shares';
 import { selectUserAutoTypeAllowed } from '../../../store/selectors/user';
@@ -40,6 +41,7 @@ import type { ItemType } from '../../../types/protobuf';
 import { VaultIcon } from '../../../types/protobuf/vault-v1.static';
 import { SpotlightMessage } from '../../../types/worker/spotlight';
 import { useOnline } from '../../Core/ConnectivityProvider';
+import { ItemReprompt } from '../../Item/ItemReprompt';
 import { useSpotlightFor } from '../../Spotlight/WithSpotlight';
 import { PassPlusPromotionButton } from '../../Upsell/PassPlusPromotionButton';
 import { useUpselling } from '../../Upsell/UpsellingProvider';
@@ -355,6 +357,7 @@ export const ItemViewPanel: FC<Props> = ({
                     />
                 }
             >
+                {isMasked(revision) && <ItemReprompt key={revision.itemId} revision={revision} />}
                 {children(itemActions)}
             </Panel>
         </ItemMonitorChecksProvider>

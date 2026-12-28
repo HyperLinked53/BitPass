@@ -4,6 +4,7 @@ import {
     hasOTP,
     hasUserIdentifier,
     isActive,
+    isMasked,
     isPasskeyItem,
 } from '../../lib/items/item.predicates';
 import type { PasskeyQueryPayload, SelectedPasskey } from '../../lib/passkeys/types';
@@ -18,7 +19,7 @@ import type { ItemRevision } from '../../types/data/items';
 import type { Maybe } from '../../types/utils';
 import type { FormSubmission } from '../../types/worker/form';
 import { prop } from '../../utils/fp/lens';
-import { and } from '../../utils/fp/predicates';
+import { and, not } from '../../utils/fp/predicates';
 import { sortOn } from '../../utils/fp/sort';
 import type { State } from '../types';
 import { selectItemsFactory, selectVisibleItems } from './items';
@@ -33,12 +34,12 @@ export const selectAutofillableShareIDs = createUncachedSelector(
 
 export const selectAutofillIdentityCandidates = (shareIds?: string[]) =>
     createUncachedSelector(selectItemsFactory('identity', true), (items) =>
-        items.filter(and(isActive, belongsToShares(shareIds))).sort(sortOn('lastUseTime'))
+        items.filter(and(isActive, not(isMasked), belongsToShares(shareIds))).sort(sortOn('lastUseTime'))
     );
 
 export const selectAutofillCCCandidates = (shareIds?: string[]) =>
     createUncachedSelector(selectItemsFactory('creditCard', true), (items) =>
-        items.filter(and(isActive, belongsToShares(shareIds))).sort(sortOn('lastUseTime'))
+        items.filter(and(isActive, not(isMasked), belongsToShares(shareIds))).sort(sortOn('lastUseTime'))
     );
 
 /** Autofill candidates resolution strategy : If we have a match on the subdomain :
@@ -49,7 +50,9 @@ export const selectAutofillCCCandidates = (shareIds?: string[]) =>
 export const selectAutofillLoginCandidates = (url: Maybe<string>, options: SearchItemsByDomainOptions) =>
     createUncachedSelector(
         [() => url, selectVisibleItems, () => options, selectFeatureFlag(PassFeature.PassAutofillUrlRegex)],
-        (url, items, options, regexEnabled) => searchItemsByDomain(url, items, { ...options, regexEnabled })
+        (url, items, options, regexEnabled) =>
+            /** An item without its secrets would fill empty values */
+            searchItemsByDomain(url, items.filter(not(isMasked)), { ...options, regexEnabled })
     );
 
 export const selectOTPCandidate = (url: Maybe<string>, submission?: FormSubmission, options?: SearchItemsByDomainOptions) =>
@@ -73,7 +76,7 @@ export const selectPasskeys = (payload: PasskeyQueryPayload, tabUrl: string) =>
 
         return domain
             ? items
-                  .filter((item): item is ItemRevision<'login'> => isActive(item) && isPasskeyItem(item.data))
+                  .filter((item): item is ItemRevision<'login'> => isActive(item) && !isMasked(item) && isPasskeyItem(item.data))
                   .filter((item) => !isItemBlockedForUrl(parsedTabUrl, item))
                   .flatMap((item) =>
                       (item.data.content.passkeys ?? [])

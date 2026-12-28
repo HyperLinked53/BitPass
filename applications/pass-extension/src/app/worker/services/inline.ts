@@ -1,17 +1,6 @@
-import type { RequestForkData } from '@proton/pass/lib/auth/fork';
-import { getStateKey, requestFork } from '@proton/pass/lib/auth/fork';
-import { ReauthAction } from '@proton/pass/lib/auth/reauth';
 import browser from '@proton/pass/lib/globals/browser';
-import { promptDismissed, promptShown } from '@proton/pass/store/notifications/prompts/actions';
-import type { PromptDescriptor } from '@proton/pass/store/notifications/prompts/definitions';
-import { projectPrompt } from '@proton/pass/store/notifications/prompts/definitions';
-import { selectPrompts } from '@proton/pass/store/notifications/prompts/selectors';
-import { selectHasTwoPasswordMode, selectIsSSO, selectUser } from '@proton/pass/store/selectors/user';
-import type { Maybe, MaybeNull } from '@proton/pass/types/utils';
+import type { MaybeNull } from '@proton/pass/types/utils';
 import type { FrameId, TabId } from '@proton/pass/types/worker/runtime';
-import { logger } from '@proton/pass/utils/logger';
-import { getEpoch } from '@proton/pass/utils/time/epoch';
-import { APPS } from '@proton/shared/lib/constants';
 import { wait } from '@proton/shared/lib/helpers/promise';
 import noop from '@proton/utils/noop';
 
@@ -24,7 +13,6 @@ import type { FrameAttributes, FrameQueryResponse, FrameQueryResult } from '../.
 import type { Coords, DropdownStateDTO } from '../../../types/inline';
 import type { FrameQueryMessage, InlineDropdownStateMessage } from '../../../types/messages';
 import { WorkerMessageType } from '../../../types/messages';
-import config from '../../config';
 import { InlineToastAction } from '../../content/constants.runtime';
 import WorkerMessageBroker from '../channel';
 import { withContext } from '../context/inject';
@@ -32,81 +20,6 @@ import { withContext } from '../context/inject';
 type CurrentFrame = { frame: FrameData; frameAttributes: FrameAttributes; coords: Coords };
 
 const FRAMES_FALLBACK = new Map([[0, { parent: null, frameId: 0, secure: null, origin: null }]]);
-
-/** On-page offline-setup prompt trigger policy: the first eligible
- * top-frame navigation of a visible tab shows the prompt, after a short
- * delay so the prompt doesn't stampede page load. Each display is
- * recorded in the prompt ledger: the projection then holds the prompt
- * back for the definition's `displayInterval`, across tabs and service
- * worker restarts. */
-const PROMPT_TRIGGER_DELAY = 3_000; /** ms */
-const PROMPT_TRIGGER_URL = /^https?:\/\//;
-
-/** Closes over the SW context root: registered once per SW lifetime */
-const createPromptTrigger = () => {
-    let settled = false;
-
-    const resolvePrompt = withContext<() => MaybeNull<PromptDescriptor>>((ctx) => {
-        if (!ctx.getState().authorized) return null;
-
-        const client = {
-            offlineComponents: ctx.authStore.hasOfflineComponents(),
-            online: ctx.service.connectivity.online,
-        };
-
-        return projectPrompt('offline-onpage', selectPrompts(ctx.service.store.getState()), client, getEpoch());
-    });
-
-    const recordShown = withContext<() => void>((ctx) => ctx.service.store.dispatch(promptShown('offline-onpage')));
-
-    /** Wait out page-load contention before opening the toast in the top
-     * frame. A newer navigation replaces a pending one, and the prompt is
-     * resolved again when the delay ends: it may have been dismissed or
-     * shown in the meantime. */
-    let pendingShow: Maybe<ReturnType<typeof setTimeout>>;
-
-    const show = (tabId: TabId) => {
-        const prompt = settled ? null : resolvePrompt();
-        if (!prompt) return logger.debug(`[PromptTrigger] prompt no longer eligible in tab ${tabId}`);
-
-        browser.tabs
-            .sendMessage(
-                tabId,
-                backgroundMessage({
-                    type: WorkerMessageType.INLINE_TOAST_OPEN,
-                    payload: { action: InlineToastAction.OFFLINE_SETUP, data: prompt },
-                }),
-                { frameId: 0 }
-            )
-            .then(() => {
-                recordShown();
-                logger.debug(`[PromptTrigger] prompt shown in tab ${tabId}`);
-            })
-            .catch((err) => logger.warn(`[PromptTrigger] toast open failed in tab ${tabId}`, err));
-    };
-
-    /** Completed top-level navigations of a visible tab: a hidden tab
-     * cannot display the toast */
-    const onUpdated = (
-        tabId: TabId,
-        changeInfo: { status?: string },
-        tab: { id?: number; url?: string; active?: boolean }
-    ) => {
-        if (settled || changeInfo.status !== 'complete' || !tabId || !tab?.active || !tab.url) return;
-        if (!PROMPT_TRIGGER_URL.test(tab.url) || !resolvePrompt()) return;
-
-        clearTimeout(pendingShow);
-        pendingShow = setTimeout(() => show(tabId), PROMPT_TRIGGER_DELAY);
-        logger.debug(`[PromptTrigger] showing prompt in tab ${tabId} in ${PROMPT_TRIGGER_DELAY}ms`);
-    };
-
-    const settle = () => {
-        settled = true;
-        clearTimeout(pendingShow);
-    };
-
-    return { onUpdated, settle };
-};
 
 const getTabFrames: typeof getAllTabFrames = withContext(async (ctx, tabId, options) => {
     if (await ctx.service.autofill.iframeAutofillEnabled()) return getAllTabFrames(tabId, options);
@@ -125,8 +38,6 @@ const getTabFrames: typeof getAllTabFrames = withContext(async (ctx, tabId, opti
  * calculated absolute position in top-level document.
  */
 export const createInlineService = () => {
-    const promptTrigger = createPromptTrigger();
-
     /** Frame position query: Gets coordinates of target frame relative to its parent.
      * Sends `FRAME_QUERY` message to parent frame to determine child iframe position.
      * Part of the coordinate calculation chain for absolute positioning. Frame query
@@ -397,53 +308,6 @@ export const createInlineService = () => {
         return true;
     });
 
-    /** CTA of the on-page offline-setup prompt. Users who must re-authenticate
-     * via account go there directly (same fork as the in-app banner). Others
-     * open the settings page (regular tab) with the offline-setup intent: the
-     * `Offline` settings panel picks the query param up on mount and
-     * auto-triggers the password-confirmation flow. */
-    WorkerMessageBroker.registerMessage(
-        WorkerMessageType.OFFLINE_SETUP_OPEN,
-        withContext(async (ctx) => {
-            promptTrigger.settle();
-
-            const state = ctx.service.store.getState();
-            const needsAccount = selectIsSSO(state) || selectHasTwoPasswordMode(state);
-
-            if (needsAccount && !ctx.authStore.hasOfflinePassword()) {
-                const user = selectUser(state);
-                const reauth = { type: ReauthAction.OFFLINE_SETUP } as const;
-                const data: RequestForkData = { type: 'reauth', userID: user?.ID, reauth };
-
-                const { url, state: forkState } = requestFork({
-                    app: APPS.PROTONPASSBROWSEREXTENSION,
-                    email: user?.Email,
-                    host: config.SSO_URL,
-                    promptBypass: 'none',
-                    promptType: 'offline',
-                });
-
-                await browser.storage.session.set({ [getStateKey(forkState)]: JSON.stringify(data) });
-                await browser.tabs.create({ url });
-                return true;
-            }
-
-            const settingsUrl = `${browser.runtime.getURL('/settings.html')}#/general?offline=setup`;
-            await browser.tabs.create({ url: settingsUrl });
-            return true;
-        })
-    );
-
-    /** Ledger writer for on-page prompt dismissals */
-    WorkerMessageBroker.registerMessage(
-        WorkerMessageType.PROMPT_DISMISS,
-        withContext((ctx, { payload }) => {
-            ctx.service.store.dispatch(promptDismissed(payload.id));
-            if (payload.id === 'offline-onpage') promptTrigger.settle();
-            return true;
-        })
-    );
-
     WorkerMessageBroker.registerMessage(
         WorkerMessageType.FRAME_FIELD_LOCK,
         withSender(async ({ payload }, tabId) => {
@@ -483,10 +347,6 @@ export const createInlineService = () => {
             return true;
         })
     );
-
-    /** On-page offline-setup prompt: trigger on eligible top-frame
-     * navigations (see `createPromptTrigger`) */
-    browser.tabs.onUpdated.addListener(promptTrigger.onUpdated);
 
     return { getTabFrames, queryFrame, getFrameCoords };
 };

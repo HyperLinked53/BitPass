@@ -136,6 +136,10 @@ export enum ItemFlag {
     SkipCompromisedPasswordCheck = 1 << 6,
     SkipReusedPasswordCheck = 1 << 7,
     Skip2FACheck = 1 << 8,
+    /** Bitwarden "master password re-prompt". Outside of the bits used by Pass. */
+    Reprompt = 1 << 16,
+    /** The item's secrets were removed: they need the master password to be shown */
+    Masked = 1 << 17,
 }
 
 export type DeobfuscatedItemRevision<

@@ -103,7 +103,7 @@ export const QuickActionsPlaceholder: FC = () => {
                 onClick: () => onCreate('identity'),
             },
             {
-                hidden: !showCustomItem,
+                hidden: !showCustomItem || EXTENSION_BUILD,
                 icon: itemTypeToIcon.custom,
                 label: c('Label').t`Create a custom item`,
                 subTheme: SubTheme.GRAY,
@@ -121,6 +121,7 @@ export const QuickActionsPlaceholder: FC = () => {
                 onClick: () => folderCreate.onCreate(),
             },
             {
+                hidden: EXTENSION_BUILD,
                 type: 'import',
                 icon: IcArrowUpLine,
                 shape: 'outline',

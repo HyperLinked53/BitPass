@@ -2,7 +2,7 @@ import { c } from 'ttag';
 
 import { fileAttachmentBuilder } from '@proton/pass/lib/file-attachments/helpers';
 import { itemBuilder } from '@proton/pass/lib/items/item.builder';
-import { hasUserIdentifier, matchesLoginPassword } from '@proton/pass/lib/items/item.predicates';
+import { hasUserIdentifier, isMasked, matchesLoginPassword } from '@proton/pass/lib/items/item.predicates';
 import { intoLoginItemPreview } from '@proton/pass/lib/items/item.utils';
 import { getAutofillTargetDomains, getAutofillUrls } from '@proton/pass/lib/urls/utils/autofill';
 import { hasPublicSuffix, parseUrl } from '@proton/pass/lib/urls/utils/parser';
@@ -11,7 +11,7 @@ import { itemCreate, itemEdit } from '@proton/pass/store/actions/creators/item';
 import { selectAutosaveCandidate, selectLoginsWithCredentials } from '@proton/pass/store/selectors/autosave';
 import { selectNonOptimisticItem } from '@proton/pass/store/selectors/items';
 import { selectVisibleWritableShares } from '@proton/pass/store/selectors/shares';
-import { selectAllAddresses, selectFeatureFlag, selectUser } from '@proton/pass/store/selectors/user';
+import { selectFeatureFlag, selectUser } from '@proton/pass/store/selectors/user';
 import type { State } from '@proton/pass/store/types';
 import { PassFeature } from '@proton/pass/types/api/features';
 import type { LoginItem, SelectedItem } from '@proton/pass/types/data/items';
@@ -21,12 +21,12 @@ import type { AutosavePrompt, RelatedLoginMatch } from '@proton/pass/types/worke
 import { AutosaveMode } from '@proton/pass/types/worker/autosave';
 import type { FormEntry } from '@proton/pass/types/worker/form';
 import { prop } from '@proton/pass/utils/fp/lens';
-import { canonicalizeInternalEmail, validateEmailAddress } from '@proton/shared/lib/helpers/email';
+import { validateEmailAddress } from '@proton/shared/lib/helpers/email';
 
+import { BITWARDEN_SERVERS } from '../../../lib/bitwarden/servers';
 import { validateFormCredentials } from '../../../lib/utils/form-entry';
 import { fetchRelatedOrigins } from '../../../lib/utils/webauthn';
 import { WorkerMessageType } from '../../../types/messages';
-import config from '../../config';
 import WorkerMessageBroker from '../channel';
 import { withContext } from '../context/inject';
 import type { WorkerContextInterface } from '../context/types';
@@ -63,19 +63,10 @@ const editLogin = (
         .then((res) => res.type === 'success');
 };
 
-const isCurrentProtonAccountLogin = (state: State, domain: string, userIdentifier: string): boolean => {
-    if (domain !== parseUrl(config.SSO_URL).domain) return false;
-
-    const user = selectUser(state);
-    const emails = selectAllAddresses(state).map(prop('Email'));
-    const accountIdentifiers = [user?.Name, user?.Email, ...emails];
-
-    return accountIdentifiers.some(
-        (accountIdentifier) =>
-            accountIdentifier &&
-            canonicalizeInternalEmail(accountIdentifier) === canonicalizeInternalEmail(userIdentifier)
-    );
-};
+/** The account signed in to this extension: saving its password only here would lock the user out */
+const isCurrentAccountLogin = (state: State, domain: string, userIdentifier: string): boolean =>
+    BITWARDEN_SERVERS.some(({ web }) => domain === parseUrl(web).domain) &&
+    selectUser(state)?.Email.toLowerCase() === userIdentifier.toLowerCase();
 
 export const createAutoSaveService = () => {
     const resolve = withContext<(entry: FormEntry) => AutosavePrompt>((ctx, options) => {
@@ -87,7 +78,11 @@ export const createAutoSaveService = () => {
         const { userIdentifier, password } = data;
         const state = ctx.service.store.getState();
         const writableShareIds = selectVisibleWritableShares(state).map(prop('shareId'));
-        const isCurrentProtonAccount = isCurrentProtonAccountLogin(state, domain, userIdentifier);
+        const isCurrentProtonAccount = isCurrentAccountLogin(state, domain, userIdentifier);
+
+        /** The password of a masked item is unknown: it can neither be compared nor
+         * updated, and saving a new login could duplicate it. */
+        if (selectAutosaveCandidate({ url, userIdentifier })(state).some(isMasked)) return { shouldPrompt: false };
 
         /** Candidate selection runs the canonical matching engine on the full URL
          * of the page the form was filled on, so it accepts exactly what autofill

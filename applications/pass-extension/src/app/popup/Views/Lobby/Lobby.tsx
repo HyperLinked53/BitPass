@@ -5,18 +5,17 @@ import { c } from 'ttag';
 import { Button } from '@proton/atoms/Button/Button';
 import { useAppState } from '@proton/pass/components/Core/AppStateProvider';
 import { useLobbyConnectivityBar } from '@proton/pass/components/Core/ConnectivityProvider';
+import { usePassCore } from '@proton/pass/components/Core/PassCoreProvider';
 import { LobbyContent } from '@proton/pass/components/Layout/Lobby/LobbyContent';
 import { LobbyLayout } from '@proton/pass/components/Layout/Lobby/LobbyLayout';
 import { clientBooted, clientBusy, clientErrored } from '@proton/pass/lib/client';
 import browser from '@proton/pass/lib/globals/browser';
 import { or } from '@proton/pass/utils/fp/predicates';
-import { ForkType } from '@proton/shared/lib/authentication/fork/constants';
 import { PASS_APP_NAME, PASS_SHORT_APP_NAME } from '@proton/shared/lib/constants';
 import noop from '@proton/utils/noop';
 
 import { useExtensionClient } from '../../../../lib/components/Extension/ExtensionClient';
 import { PromptForReload } from '../../../../lib/components/Extension/ExtensionError';
-import { useRequestForkWithPermissions } from '../../../../lib/hooks/useRequestFork';
 import { popupMessage, sendMessage } from '../../../../lib/message/send-message';
 import { WorkerMessageType } from '../../../../types/messages';
 
@@ -40,7 +39,7 @@ export const Lobby: FC = () => {
     const state = useAppState();
     const errored = clientErrored(state.status);
 
-    const requestFork = useRequestForkWithPermissions({ autoClose: true });
+    const { onLink, openSettings } = usePassCore();
     const connectivityBar = useLobbyConnectivityBar();
 
     const criticalError = state.criticalRuntimeError ? getCriticalRuntimeErrorMessage() : undefined;
@@ -57,11 +56,12 @@ export const Lobby: FC = () => {
                 error={criticalError}
                 status={state.status}
                 warning={errored ? c('Warning').t`An error occurred while resuming your session` : undefined}
-                onFork={requestFork}
+                /** In a tab: the popup closes as soon as it loses focus, eg. to look up a 2FA code */
+                onFork={() => openSettings()}
                 onLogin={(options) => sendMessage(popupMessage({ type: WorkerMessageType.AUTH_INIT, options }))}
                 onLogout={logout}
-                onOfflineFallback={() => sendMessage(popupMessage({ type: WorkerMessageType.AUTH_OFFLINE_SWITCH }))}
-                onRegister={() => requestFork(ForkType.SIGNUP)}
+                onOfflineFallback={noop}
+                onRegister={() => onLink('https://vault.bitwarden.com/#/signup')}
                 renderError={(message) => <PromptForReload message={message} autoReload={autoReload} browserError />}
                 renderFooter={() =>
                     errored ? (

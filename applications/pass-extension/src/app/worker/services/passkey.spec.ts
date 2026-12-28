@@ -194,7 +194,7 @@ describe('PasskeyService [WASM]', () => {
         });
 
         WorkerContext.set({ service: { core } } as any);
-        await createPasskeyService().init();
+        await createPasskeyService({} as any).init();
         initCalls = [...registerWebAuthnFetcher.mock.calls];
 
         /** One spy for the whole suite. `afterEach` resets implementation +
@@ -483,7 +483,7 @@ describe('PasskeyService handlers - organization passkey policy', () => {
         (browser.tabs.get as Mock).mockResolvedValue({ url: `https://${domain}/login` });
         mockSelectOrgPasskeyDisabled.mockReturnValue(true);
         WorkerContext.set({ service: { core, store: { getState: () => ({}) } } } as any);
-        createPasskeyService();
+        createPasskeyService({} as any);
     });
 
     afterEach(() => {

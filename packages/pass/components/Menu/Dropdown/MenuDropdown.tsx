@@ -78,11 +78,15 @@ export const MenuDropdown: FC<Props> = ({ onLock, onLogout, interactive }) => {
 
     const accountMenuItems: MenuItem[] = useMemo(
         () => [
-            {
-                onClick: navigateToAccount,
-                label: c('Action').t`Account settings`,
-                icon: IcArrowWithinSquare,
-            },
+            ...(EXTENSION_BUILD
+                ? []
+                : [
+                      {
+                          onClick: navigateToAccount,
+                          label: c('Action').t`Account settings`,
+                          icon: IcArrowWithinSquare,
+                      },
+                  ]),
             {
                 onClick: () => onLogout({ soft: false }),
                 label: c('Action').t`Sign out`,
@@ -118,12 +122,14 @@ export const MenuDropdown: FC<Props> = ({ onLock, onLogout, interactive }) => {
 
                     <hr className="mb-2 mx-4" aria-hidden="true" />
 
-                    <DropdownMenuButton
-                        onClick={withAppMenuClose(handleMonitor)}
-                        label={c('Label').t`${PASS_SHORT_APP_NAME} Monitor`}
-                        icon={IcPassShieldWarning}
-                        className="pt-1.5 pb-1.5"
-                    />
+                    {!EXTENSION_BUILD && (
+                        <DropdownMenuButton
+                            onClick={withAppMenuClose(handleMonitor)}
+                            label={c('Label').t`${PASS_SHORT_APP_NAME} Monitor`}
+                            icon={IcPassShieldWarning}
+                            className="pt-1.5 pb-1.5"
+                        />
+                    )}
 
                     {org?.b2bAdmin && org.organization && (
                         <DropdownMenuButton
@@ -167,12 +173,14 @@ export const MenuDropdown: FC<Props> = ({ onLock, onLogout, interactive }) => {
 
                     <hr className="my-2 mx-4" aria-hidden="true" />
 
-                    <DownloadAppsButton
-                        openModal={() => showDownloadAppsModal({})}
-                        onAction={appMenu.close}
-                        parentClassName=""
-                        className="pt-1.5 pb-1.5"
-                    />
+                    {!EXTENSION_BUILD && (
+                        <DownloadAppsButton
+                            openModal={() => showDownloadAppsModal({})}
+                            onAction={appMenu.close}
+                            parentClassName=""
+                            className="pt-1.5 pb-1.5"
+                        />
+                    )}
                     <Submenu icon={IcUser} label={c('Action').t`Account`} items={accountMenuItems} />
                 </DropdownMenu>
             </Dropdown>

@@ -63,7 +63,7 @@ export const PROMPT_DEFINITIONS: Record<PromptId, PromptDefinition> = {
         id: 'offline-banner',
         copy: getOfflineSetupCopy,
         group: 'offline-setup',
-        eligibility: ({ offlineComponents, online }) => !offlineComponents && online,
+        eligibility: ({ offlineComponents, online }) => !EXTENSION_BUILD && !offlineComponents && online,
     },
     'offline-onpage': {
         id: 'offline-onpage',
@@ -73,7 +73,7 @@ export const PROMPT_DEFINITIONS: Record<PromptId, PromptDefinition> = {
         }),
         group: 'offline-setup',
         displayInterval: DAY_IN_SECONDS,
-        eligibility: ({ offlineComponents, online }) => !offlineComponents && online,
+        eligibility: ({ offlineComponents, online }) => !EXTENSION_BUILD && !offlineComponents && online,
     },
 };
 

@@ -1,33 +1,27 @@
-import { API_CONCURRENCY_TRESHOLD } from '@proton/pass/constants';
 import { exposeApi } from '@proton/pass/lib/api/api';
-import { createApi } from '@proton/pass/lib/api/factory';
-import { desktopLockAdapterFactory } from '@proton/pass/lib/auth/lock/desktop/adapter';
-import { passwordLockAdapterFactory } from '@proton/pass/lib/auth/lock/password/adapter';
-import { sessionLockAdapterFactory } from '@proton/pass/lib/auth/lock/session/adapter';
-import { LockMode } from '@proton/pass/lib/auth/lock/types';
-import type { AuthSession } from '@proton/pass/lib/auth/session';
 import { createAuthStore, exposeAuthStore } from '@proton/pass/lib/auth/store';
 import { clientBooted, clientStatusResolved } from '@proton/pass/lib/client';
 import { exposePassCrypto } from '@proton/pass/lib/crypto';
-import { createPassCrypto } from '@proton/pass/lib/crypto/pass-crypto';
+import browser from '@proton/pass/lib/globals/browser';
 import { createNativeMessagingService } from '@proton/pass/lib/native-messaging/native-messaging.extension';
 import { createSafariNativeMessagingService } from '@proton/pass/lib/native-messaging/native-messaging.safari';
 import { QA_SERVICE } from '@proton/pass/lib/qa/service';
-import { resolveModelArtifact } from '@proton/pass/store/actions/creators/model-artifact';
-import { settingsEditIntent } from '@proton/pass/store/actions/creators/settings';
 import { registerStoreEffect } from '@proton/pass/store/connect/effect';
 import { promptsReset } from '@proton/pass/store/notifications/prompts/actions';
-import { selectAssignedModelId } from '@proton/pass/store/selectors/assigned-model-id';
 import { selectLockSetupRequired } from '@proton/pass/store/selectors/settings';
-import { selectAutofillModelExperimentGroup } from '@proton/pass/store/selectors/user';
 import { AppStatus } from '@proton/pass/types/worker/state';
+import type { ExtensionStorage } from '@proton/pass/types/worker/storage';
 import { coalesce } from '@proton/pass/utils/fp/control';
 import { waitUntil } from '@proton/pass/utils/fp/wait-until';
 import { logger } from '@proton/pass/utils/logger';
 import { createMemoryStore } from '@proton/pass/utils/store';
-import type { ProtonConfig } from '@proton/shared/lib/interfaces/config';
 import noop from '@proton/utils/noop';
 
+import { createBitwardenApi } from '../../../lib/bitwarden/api';
+import type { BitwardenClient, KeyValueStore } from '../../../lib/bitwarden/client';
+import { createBitwardenClient } from '../../../lib/bitwarden/client';
+import { createBitwardenPassCrypto } from '../../../lib/bitwarden/crypto';
+import { BITWARDEN_WASM, loadSdk } from '../../../lib/bitwarden/sdk';
 import { backgroundMessage } from '../../../lib/message/send-message';
 import { setPopupIcon } from '../../../lib/utils/popup';
 import { EXTENSION_BUILD_VERSION } from '../../../lib/utils/version';
@@ -35,11 +29,9 @@ import { WorkerMessageType } from '../../../types/messages';
 import WorkerMessageBroker from '../channel';
 import { createActivationService } from '../services/activation';
 import { createAliasService } from '../services/alias';
-import { createApiProxyService } from '../services/api-proxy';
 import { createAuthService } from '../services/auth/auth.service';
 import { createAutoFillService } from '../services/autofill';
 import { createAutoSaveService } from '../services/autosave';
-import { createB2BEventsService } from '../services/b2b';
 import { createClipboardService } from '../services/clipboard';
 import { createConnectivityService } from '../services/connectivity';
 import { createRustWorkerProxyService } from '../services/core';
@@ -52,44 +44,43 @@ import { createLoggerService } from '../services/logger';
 import { createMonitorService } from '../services/monitor';
 import { createOTPService } from '../services/otp';
 import { createPasskeyService } from '../services/passkey';
-import { createSentryService } from '../services/sentry';
 import { createSettingsService } from '../services/settings';
 import { createSpotlightService } from '../services/spotlight';
 import { createStorageService } from '../services/storage';
 import { createStoreService } from '../services/store';
-import { createTelemetryService } from '../services/telemetry';
 import { createVaultsService } from '../services/vaults';
 import { WorkerContext, withContext } from './inject';
 
-const OFFLINE_SESSION_KEYS: (keyof AuthSession)[] = [
-    'offlineKD',
-    'offlineConfig',
-    'offlineVerifier',
-    'encryptedOfflineKD',
-];
+const intoStore = (storage: Pick<ExtensionStorage<any>, 'getItem' | 'setItem' | 'removeItem'>): KeyValueStore => ({
+    get: storage.getItem,
+    set: async (key, value) => storage.setItem(key, value),
+    remove: async (key) => storage.removeItem(key),
+});
 
-export const createWorkerContext = (config: ProtonConfig) => {
-    const api = exposeApi(createApi({ config, threshold: API_CONCURRENCY_TRESHOLD }));
+export const createWorkerContext = () => {
     const authStore = exposeAuthStore(createAuthStore(createMemoryStore()));
     const storage = createStorageService();
     const core = createRustWorkerProxyService();
-    const auth = createAuthService(api, authStore);
+
+    const client: BitwardenClient = createBitwardenClient({
+        getSdk: () => loadSdk(async () => (await fetch(browser.runtime.getURL(BITWARDEN_WASM))).arrayBuffer()),
+        local: intoStore(storage.local),
+        session: intoStore(storage.session),
+        target: BUILD_TARGET,
+        onSessionInvalid: () => auth.onSessionInvalid(),
+        onVaultChange: (...change) => api.onVaultChange(...change),
+    });
+
+    const api = createBitwardenApi(client);
+    exposeApi(api);
+
+    const auth = createAuthService(client, api, authStore);
     const store = createStoreService();
     const nativeMessaging =
         BUILD_TARGET === 'safari' ? createSafariNativeMessagingService() : createNativeMessagingService();
 
     if (ENV === 'development') QA_SERVICE?.init(storage.local);
-    auth.registerLockAdapter(sessionLockAdapterFactory(auth));
-    auth.registerLockAdapter(
-        desktopLockAdapterFactory(
-            auth,
-            nativeMessaging,
-            withContext((ctx) => ctx.setUnlockDeclined(true))
-        )
-    );
-    auth.registerLockAdapter(passwordLockAdapterFactory(auth));
-
-    exposePassCrypto(createPassCrypto(core, store));
+    exposePassCrypto(createBitwardenPassCrypto());
 
     const onStateUpdate = coalesce(
         withContext((ctx) => {
@@ -109,12 +100,12 @@ export const createWorkerContext = (config: ProtonConfig) => {
         authStore,
         service: {
             activation: createActivationService(),
-            alias: createAliasService(),
-            apiProxy: createApiProxyService(),
+            alias: createAliasService(client),
             auth,
             autofill: createAutoFillService(),
             autosave: createAutoSaveService(),
-            b2bEvents: createB2BEventsService(storage.local, store),
+            /** Proton's analytics, error reporting and B2B audit logs: none of it applies */
+            b2bEvents: null,
             clipboard: createClipboardService(),
             core,
             connectivity: createConnectivityService(),
@@ -127,13 +118,13 @@ export const createWorkerContext = (config: ProtonConfig) => {
             monitor: createMonitorService(core, store),
             nativeMessaging,
             otp: createOTPService(),
-            passkey: createPasskeyService(),
-            sentry: BUILD_TARGET !== 'firefox' ? createSentryService(storage.session) : null,
+            passkey: createPasskeyService(client),
+            sentry: null,
             settings: createSettingsService(),
-            spotlight: createSpotlightService(storage.local, store),
+            spotlight: createSpotlightService(storage.local),
             storage,
             store,
-            telemetry: BUILD_TARGET !== 'firefox' ? createTelemetryService(storage.local) : null,
+            telemetry: null,
             vaults: createVaultsService(),
         },
 
@@ -185,7 +176,6 @@ export const createWorkerContext = (config: ProtonConfig) => {
     });
 
     context.service.spotlight.init().catch(noop);
-    context.service.apiProxy.clean?.().catch(noop);
     context.service.i18n.init().catch(noop);
     context.service.auth.listen();
     context.service.passkey.init().catch(noop);
@@ -193,39 +183,6 @@ export const createWorkerContext = (config: ProtonConfig) => {
     /* Watch for `lockSetup` state changes. Notify all extension
      * components on update in order for clients' states to sync. */
     registerStoreEffect(store, selectLockSetupRequired, () => onStateUpdate());
-
-    /* Re-resolve the assigned model ID when the experiment group changes */
-    registerStoreEffect(store, selectAutofillModelExperimentGroup, () =>
-        context.service.autofill.refreshAssignedModelId()
-    );
-
-    /* Fetch the model artifact whenever the assigned model ID changes */
-    registerStoreEffect(store, selectAssignedModelId, (modelId) => {
-        if (modelId) store.dispatch(resolveModelArtifact.intent(modelId));
-    });
-
-    /** QA helper: strips the session's offline components so offline mode can be
-     * tested as a user who never got them, without creating a fresh session.
-     * Refused when a lock depending on them is active: it would leave the session
-     * impossible to unlock. */
-    const clearOfflineComponents = async (): Promise<boolean> => {
-        if ([LockMode.PASSWORD, LockMode.BIOMETRICS].includes(authStore.getLockMode())) {
-            logger.warn('[QA] Cannot clear offline components while a password or biometrics lock is set');
-            return false;
-        }
-
-        authStore.setOfflineKD(undefined);
-        authStore.setOfflineConfig(undefined);
-        authStore.setOfflineVerifier(undefined);
-        authStore.setEncryptedOfflineKD(undefined);
-
-        await context.service.auth.persistSession({ regenerateClientKey: true });
-        await context.service.storage.session.removeItems(OFFLINE_SESSION_KEYS);
-
-        store.dispatch(settingsEditIntent('offline', { offlineEnabled: false }, true));
-
-        return true;
-    };
 
     if (ENV === 'development') {
         WorkerMessageBroker.registerMessage(WorkerMessageType.DEBUG, ({ payload }) => {
@@ -236,8 +193,6 @@ export const createWorkerContext = (config: ProtonConfig) => {
                 case 'update_trigger':
                     void context.service.activation.onUpdateAvailable({ version: EXTENSION_BUILD_VERSION });
                     return true;
-                case 'clear_offline_components':
-                    return clearOfflineComponents();
                 case 'reset_prompt_dismissals':
                     store.dispatch(promptsReset());
                     return true;

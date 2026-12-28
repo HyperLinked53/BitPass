@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useSelector } from 'react-redux';
 
-import { isClonableItem, isItemShared, isMonitored, isPinned, isTrashed } from '../../lib/items/item.predicates';
+import { isClonableItem, isItemShared, isMasked, isMonitored, isPinned, isTrashed } from '../../lib/items/item.predicates';
 import { isGroupShare, isShareManageable, isVaultShare } from '../../lib/shares/share.predicates';
 import { isPaidPlan } from '../../lib/user/user.predicates';
 import { itemPinRequest, itemUnpinRequest } from '../../store/actions/requests';
@@ -59,7 +59,8 @@ export const useItemState: UseItemState = (item, share) => {
          * or the share are flagged as being shared. */
         const shared = itemShared || share.shared;
         const free = plan === UserPassPlan.FREE;
-        const readOnly = shareRoleId === ShareRole.READ;
+        /** Without its secrets, an item cannot be edited, copied nor deleted */
+        const readOnly = shareRoleId === ShareRole.READ || isMasked(item);
         const isVault = isVaultShare(share);
         const hasMultipleVaults = vaults.length > 1;
         const trashed = isTrashed(item);
@@ -68,15 +69,16 @@ export const useItemState: UseItemState = (item, share) => {
         const groupShare = isGroupShare(share);
 
         const canManage = isShareManageable(share);
-        const canClone = cloneFeatureFlag && canManage && isClonableItem(free)(item);
-        const canHistory = isPaidPlan(plan);
-        const canMove = (!shared || !readOnly) && hasMultipleVaults;
+        const canClone = cloneFeatureFlag && canManage && !readOnly && isClonableItem(free)(item);
+        const canHistory = isPaidPlan(plan) && !isMasked(item);
+        const canMove = !readOnly && hasMultipleVaults;
         const canShare = canManage && item.data.type !== 'alias';
-        const canLinkShare = canShare && !orgPublicLinkingDisabled;
-        const canItemShare = canShare && !orgItemSharingDisabled;
-        const canManageAccess = shared && !readOnly;
+        /** Proton-only features */
+        const canLinkShare = canShare && !orgPublicLinkingDisabled && !EXTENSION_BUILD;
+        const canItemShare = canShare && !orgItemSharingDisabled && !EXTENSION_BUILD;
+        const canManageAccess = shared && !readOnly && !EXTENSION_BUILD;
         const canLeave = !isVault && !owner && !groupShare;
-        const canMonitor = !trashed && data.type === 'login' && !readOnly;
+        const canMonitor = !EXTENSION_BUILD && !trashed && data.type === 'login' && !readOnly;
         const { optimistic = false, failed = false } = item as ItemRevisionWithOptimistic;
         const canUpdateMonitorFlags = canMonitor && !optimistic && !failed;
         const canTogglePinned = !(pinInFlight || unpinInFlight);

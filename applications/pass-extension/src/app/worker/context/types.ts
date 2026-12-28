@@ -9,7 +9,6 @@ import type { AppState, AppStatus } from '@proton/pass/types/worker/state';
 
 import type { ActivationService } from '../services/activation';
 import type { AliasService } from '../services/alias';
-import type { APIProxyService } from '../services/api-proxy';
 import type { ExtensionAuthService } from '../services/auth/auth.service';
 import type { AutoFillService } from '../services/autofill';
 import type { AutoSaveService } from '../services/autosave';
@@ -38,7 +37,6 @@ export interface WorkerContextInterface {
     service: {
         activation: ActivationService;
         alias: AliasService;
-        apiProxy: APIProxyService;
         auth: ExtensionAuthService;
         autofill: AutoFillService;
         autosave: AutoSaveService;

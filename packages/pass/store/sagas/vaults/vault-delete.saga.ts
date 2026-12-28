@@ -1,8 +1,11 @@
 import { put, select, takeEvery } from 'redux-saga/effects';
 
 import { PassCrypto } from '../../../lib/crypto';
+import { requestItemsForShareId } from '../../../lib/items/item.requests';
 import { deleteVault } from '../../../lib/vaults/vault.requests';
+import type { ItemRevision } from '../../../types/data/items';
 import type { Maybe } from '../../../types/utils';
+import { itemsUpdated } from '../../actions/creators/item';
 import { getUserAccessIntent } from '../../actions/creators/user';
 import { lockShare, unlockShare, vaultDeleteFailure, vaultDeleteIntent, vaultDeleteSuccess } from '../../actions/creators/vault';
 import { withRevalidate } from '../../request/enhancers';
@@ -28,7 +31,11 @@ function* deleteVaultWorker(
         const aliasSyncShareId: Maybe<string> = yield select(selectUserDefaultShareID);
         if (shareId === aliasSyncShareId) yield put(withRevalidate(getUserAccessIntent(userID!)));
 
+        /** Bitwarden keeps the items of a deleted folder: they are now in "My Vault" */
+        const kept: ItemRevision[] = EXTENSION_BUILD ? yield requestItemsForShareId('personal') : [];
+
         yield put(vaultDeleteSuccess(meta.request.id, { shareId, content }));
+        if (kept.length > 0) yield put(itemsUpdated(kept));
     } catch (e) {
         yield put(vaultDeleteFailure(meta.request.id, { shareId, content }, e));
     } finally {

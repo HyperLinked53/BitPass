@@ -62,11 +62,10 @@ if (typeof browser !== 'undefined') {
         }, '[DEV] Reloading runtime');
     }
 
-    const context = createWorkerContext(config);
+    const context = createWorkerContext();
 
     context.service.autofill.init().catch(noop);
     browser.runtime.onConnect.addListener(WorkerMessageBroker.ports.onConnect);
-    browser.runtime.onMessageExternal.addListener(WorkerMessageBroker.onMessage);
     browser.runtime.onMessage.addListener(WorkerMessageBroker.onMessage);
     browser.runtime.onStartup.addListener(context.service.activation.onStartup);
     browser.runtime.onInstalled.addListener(context.service.activation.onInstall);

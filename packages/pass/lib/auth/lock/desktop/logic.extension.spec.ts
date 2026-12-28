@@ -1,3 +1,5 @@
+import { PASS_APP_NAME } from '@proton/shared/lib/constants';
+
 import { NativeMessageErrorType, NativeMessageType } from '../../../../types/desktop/extension-unlock-with-desktop';
 import { NativeMessageError } from '../../../native-messaging/errors';
 import { sendDeleteLockSecretMessage, sendSetupLockSecretMessage, sendUnlockMessage } from './logic.extension';
@@ -140,7 +142,7 @@ describe('sendUnlockMessage', () => {
 
         await sendUnlockMessage(nativeMessaging as any, makeAuthStore() as any);
         expect(nativeMessaging.sendNativeMessageRequest).toHaveBeenCalledWith(
-            expect.objectContaining({ reason: 'Proton Pass wants to unlock the browser extension' })
+            expect.objectContaining({ reason: `${PASS_APP_NAME} wants to unlock the browser extension` })
         );
     });
 });

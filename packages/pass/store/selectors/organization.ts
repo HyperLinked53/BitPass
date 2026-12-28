@@ -41,7 +41,9 @@ export const selectOrganizationVaultCreationPolicy = ({
 }: State): MaybeNull<OrganizationVaultCreateMode> =>
     user !== null && !isB2BAdmin(user, getPassPlan(plan)) ? (organization?.settings?.VaultCreateMode ?? null) : null;
 
+/** Aliases are a Proton-only feature: never offered by the Bitwarden-backed extension */
 export const selectOrgAliasCreationDisabled = (state: State): boolean =>
+    EXTENSION_BUILD ||
     selectOrganizationSettings(state)?.AliasCreateMode === OrganizationAliasCreateMode.NOBODY;
 
 export const selectOrgItemSharingDisabled = (state: State): boolean =>

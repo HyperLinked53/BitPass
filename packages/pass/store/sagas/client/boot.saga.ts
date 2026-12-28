@@ -15,7 +15,6 @@ import type { Maybe } from '../../../types/utils';
 import { AppStatus } from '../../../types/worker/state';
 import { logger } from '../../../utils/logger';
 import { merge } from '../../../utils/object/merge';
-import { aliasSyncStatus } from '../../actions/creators/alias';
 import {
     bootFailure,
     bootIntent,
@@ -26,20 +25,9 @@ import {
     stateDestroy,
     stopEventPolling,
 } from '../../actions/creators/client';
-import { draftsGarbageCollect, secureLinksGet } from '../../actions/creators/item';
-import { resolveModelRegistry } from '../../actions/creators/model-registry';
-import { getBreaches } from '../../actions/creators/monitor';
-import { getOrganizationBranding, getOrganizationPauseList, getOrganizationSettings } from '../../actions/creators/organization';
+import { draftsGarbageCollect } from '../../actions/creators/item';
 import { passwordHistoryGarbageCollect } from '../../actions/creators/password';
-import { resolvePrivateDomains } from '../../actions/creators/private-domains';
-import { resolveWebsiteRules } from '../../actions/creators/rules';
-import { getAuthDevices } from '../../actions/creators/sso';
-import { getUserAccessIntent, getUserFeaturesIntent, getUserSettings } from '../../actions/creators/user';
-import { getInAppNotifications } from '../../notifications/in-app/actions';
-import { getPaymentNudgePaymentMethods } from '../../payment-nudge/actions';
-import { selectCanQueryPaymentNudge } from '../../payment-nudge/selectors';
 import type { ProxiedSettings } from '../../reducers/settings';
-import { withRevalidate } from '../../request/enhancers';
 import { selectProxiedSettings, selectSyncStrategy } from '../../selectors/settings';
 import { selectFeatureFlag } from '../../selectors/user';
 import type { RootSagaOptions } from '../../types';
@@ -51,7 +39,6 @@ function* bootWorker({ payload }: ReturnType<typeof bootIntent>, options: RootSa
     try {
         const online = !offline;
         const authStore = options.getAuthStore();
-        const userID = authStore.getUserID()!;
 
         /** Gate on the crypto material rather than the `offlineEnabled` setting: the
          * setting is a projection of it, and reading it can fail into defaults that
@@ -104,57 +91,10 @@ function* bootWorker({ payload }: ReturnType<typeof bootIntent>, options: RootSa
         yield put(draftsGarbageCollect());
         yield put(passwordHistoryGarbageCollect());
 
-        if (online) {
-            const syncStrategy: SyncStrategy = yield select(selectSyncStrategy);
-            const legacySync = syncStrategy === SyncStrategy.LEGACY;
-
-            /** NOTE: critical we start polling after the `bootSuccess` is dispatched in case
-             * of a first V2 sync: this ensures the `userEventID` is hydrated in state. */
-            yield put(startEventPolling());
-
-            if (legacySync) {
-                /** In V2 mode these are covered by user events:
-                 *  - breaches: `BreachUpdate`
-                 *  - alias sync: `UserRefreshed` */
-                yield put(withRevalidate(getBreaches.intent()));
-                yield put(withRevalidate(aliasSyncStatus.intent()));
-            }
-
-            yield put(withRevalidate(secureLinksGet.intent()));
-            yield put(withRevalidate(getInAppNotifications.intent()));
-            yield put(getAuthDevices.intent());
-
-            /** Only B2B trial plans the user can pay for reach the payment
-             * method lookup: everyone else is filtered out without an API call. */
-            const canQueryPaymentNudge: boolean = yield select(selectCanQueryPaymentNudge);
-            if (canQueryPaymentNudge) yield put(getPaymentNudgePaymentMethods.intent());
-
-            if (EXTENSION_BUILD) {
-                yield put(resolveWebsiteRules.intent());
-                yield put(resolvePrivateDomains.intent());
-                yield put(resolveModelRegistry.intent());
-                yield put(withRevalidate(getOrganizationPauseList.intent()));
-            }
-
-            if (fromCache) {
-                /** These actions should only be revalidated when booting
-                 * from cache. When logging-in for the first time or if
-                 * cache is corrupted, these will have been revalidated
-                 * by the `hydrate` call above inside `getUserData` */
-                yield put(withRevalidate(getUserFeaturesIntent(userID)));
-                yield put(withRevalidate(getUserSettings.intent(userID)));
-                if (EXTENSION_BUILD) yield put(withRevalidate(getOrganizationPauseList.intent()));
-
-                /** Organization branding is only resolved during a full sync,
-                 * which a cached boot skips: revalidate it here. */
-                yield put(withRevalidate(getOrganizationBranding.intent()));
-
-                /** User events only signal changes to the user's data, not new
-                 * fields the API starts returning: the cache would miss them. */
-                yield put(withRevalidate(getUserAccessIntent(userID)));
-                yield put(withRevalidate(getOrganizationSettings.intent()));
-            }
-        }
+        /** Bitwarden: the other requests made here by Pass (breaches, aliases, secure links,
+         * in-app notifications, website rules..) are Proton services. They have no
+         * equivalent and are never contacted. */
+        if (online) yield put(startEventPolling());
 
         options.setAppStatus(online ? AppStatus.READY : AppStatus.OFFLINE);
         options.onBoot?.({ ok: true, fromCache, version, offline, reauth });

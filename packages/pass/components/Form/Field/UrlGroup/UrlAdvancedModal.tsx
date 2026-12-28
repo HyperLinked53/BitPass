@@ -168,7 +168,7 @@ export const UrlAdvancedModal: FC<UrlAdvancedModalProps> = ({ open, index, initi
                 <h3>{c('Title').t`URL matching`}</h3>
                 <p>
                     {c('Title').t`Adjust autofill behaviors to change where logins are suggested.`}{' '}
-                    <InlineLinkButton onClick={() => onLink('https://proton.me/support/url-matching')}>
+                    <InlineLinkButton onClick={() => onLink('https://bitwarden.com/help/uri-match-detection/')}>
                         {c('Title').t`Learn more`}
                     </InlineLinkButton>
                     .
@@ -178,7 +178,7 @@ export const UrlAdvancedModal: FC<UrlAdvancedModalProps> = ({ open, index, initi
                     <InputField
                         {...getFieldProps(`urls[${index}].url`)}
                         inputClassName="color-norm rounded-none"
-                        placeholder="https://proton.me/"
+                        placeholder="https://example.com/"
                     />
                 )}
 

@@ -1,8 +1,10 @@
 import type { FC, ReactElement } from 'react';
+import { useState } from 'react';
 
 import type { FormikContextType } from 'formik';
 import { c } from 'ttag';
 
+import { useNotifications } from '@proton/app-context/useNotifications';
 import { Button } from '@proton/atoms/Button/Button';
 import { ButtonLike } from '@proton/atoms/Button/ButtonLike';
 import { IcAlias } from '@proton/icons/icons/IcAlias';
@@ -20,6 +22,8 @@ import { intoCleanHostname } from '../../../lib/urls/utils/utils';
 import type { LoginItemFormValues } from '../../../types/forms/item';
 import { merge, withMerge } from '../../../utils/object/merge';
 import { isEmptyString } from '../../../utils/string/is-empty-string';
+import { getErrorMessage } from '../../../utils/errors/get-error-message';
+import { usePassCore } from '../../Core/PassCoreProvider';
 import { EmailSuggestionsDropdown } from '../../Form/Field/EmailSuggestions';
 import { Field } from '../../Form/Field/Field';
 import { PasswordField } from '../../Form/Field/PasswordField';
@@ -41,6 +45,25 @@ export const LoginEditCredentials: FC<Props> = ({ form, alias }) => {
     const passwordHistory = usePasswordHistoryActions();
 
     const { itemEmail, withUsername } = form.values;
+
+    const { generateUsername, openSettings } = usePassCore();
+    const { createNotification } = useNotifications();
+    const [generating, setGenerating] = useState(false);
+
+    const handleGenerateUsername = async () => {
+        setGenerating(true);
+        try {
+            const { url, urls } = form.values;
+            const value = await generateUsername?.(urls?.[0]?.url || url);
+            const field = withUsername && !value?.includes('@') ? 'itemUsername' : 'itemEmail';
+            if (value) await form.setFieldValue(field, value);
+            else openSettings('aliases');
+        } catch (err) {
+            createNotification({ type: 'error', text: getErrorMessage(err) });
+        } finally {
+            setGenerating(false);
+        }
+    };
 
     /** An alias owns the email field: there is nothing to suggest there. The
      * gate goes into the hook so the field stays wired either way: it can flip
@@ -127,6 +150,26 @@ export const LoginEditCredentials: FC<Props> = ({ form, alias }) => {
                                     }
                                 />
                             </QuickActionsDropdown>
+                        ),
+                        generateUsername && (
+                            <Button
+                                icon
+                                pill
+                                color="weak"
+                                shape="solid"
+                                size="medium"
+                                className="pass-item-icon"
+                                title="Generate email alias or username"
+                                key="generate-username"
+                                loading={generating}
+                                tabIndex={-1}
+                                /** Keeps the focus: validating the title on blur moves this
+                                 * button away from the pointer, which cancels the click */
+                                onMouseDown={(evt) => evt.preventDefault()}
+                                onClick={handleGenerateUsername}
+                            >
+                                <IcAlias size={5} />
+                            </Button>
                         ),
                         aliasModal.canCreate && (
                             <Button

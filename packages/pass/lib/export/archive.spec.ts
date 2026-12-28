@@ -56,10 +56,10 @@ describe('Archive generation', () => {
 
     describe('archivePath', () => {
         test.each([
-            ['file.txt', undefined, `${PASS_APP_NAME}/file.txt`],
-            ['file.txt', 'subfolder', `${PASS_APP_NAME}/subfolder/file.txt`],
-            ['file/with/slashes.txt', 'subfolder', `${PASS_APP_NAME}/subfolder/file_with_slashes.txt`],
-            ['file\\with\\backslashes.txt', 'subfolder', `${PASS_APP_NAME}/subfolder/file_with_backslashes.txt`],
+            ['file.txt', undefined, 'Proton Pass/file.txt'],
+            ['file.txt', 'subfolder', 'Proton Pass/subfolder/file.txt'],
+            ['file/with/slashes.txt', 'subfolder', 'Proton Pass/subfolder/file_with_slashes.txt'],
+            ['file\\with\\backslashes.txt', 'subfolder', 'Proton Pass/subfolder/file_with_backslashes.txt'],
         ])('should format path correctly for %s with subpath %s', (filename, subpath, expected) => {
             expect(archivePath(filename, subpath)).toBe(expected);
         });

@@ -1,3 +1,5 @@
+import { BRAND_NAME, PASS_APP_NAME, PASS_SHORT_APP_NAME } from '@proton/shared/lib/constants';
+
 import { projectPrompt } from './definitions';
 import { INITIAL_PROMPTS_STATE } from './reducer';
 
@@ -11,14 +13,14 @@ describe('projectPrompt', () => {
         expect(projectPrompt('offline-banner', ledger, online, 1000)).toEqual({
             id: 'offline-banner',
             title: 'Set up offline access',
-            body: "Keep access to your Pass data when you're offline or when Proton servers can't be reached.",
+            body: `Keep access to your ${PASS_SHORT_APP_NAME} data when you're offline or when ${BRAND_NAME} servers can't be reached.`,
             primary: { action: 'enable-offline', label: 'Set up offline access' },
         });
     });
 
     test('carries the dismiss toast only when defined', () => {
         const onpage = projectPrompt('offline-onpage', ledger, online, 1000);
-        expect(onpage?.dismissToast).toBe('You can set up offline access any time in Proton Pass settings');
+        expect(onpage?.dismissToast).toBe(`You can set up offline access any time in ${PASS_APP_NAME} settings`);
 
         const banner = projectPrompt('offline-banner', ledger, online, 1000);
         expect('dismissToast' in banner!).toBe(false);

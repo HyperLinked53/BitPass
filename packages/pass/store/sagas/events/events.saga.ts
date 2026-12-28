@@ -11,12 +11,9 @@ import { logger } from '../../../utils/logger';
 import { lockCreateSuccess } from '../../actions/creators/auth';
 import { startEventPolling, stopEventPolling } from '../../actions/creators/client';
 import { getOrganizationSettings } from '../../actions/creators/organization';
-import { selectLoadGroupInvites } from '../../selectors/invites';
 import { selectLockSetupRequired } from '../../selectors/settings';
 import type { RootSagaOptions } from '../../types';
 import { coreChannel } from './core/channel.core';
-import { groupInvitesChannel } from './v1/channel.group-invites';
-import { invitesChannel } from './v1/channel.invites';
 import { shareChannels } from './v1/channel.share';
 import { sharesChannel } from './v1/channel.shares';
 import { userEventsChannel } from './v2/channel.user-events';
@@ -29,11 +26,8 @@ type EventChannel = (api: Api, options: RootSagaOptions) => Generator;
 export function* getEventChannels(): Generator<unknown, EventChannel[]> {
     switch (SYNC_STRATEGY) {
         case SyncStrategy.LEGACY:
-            const channels = [coreChannel, shareChannels, sharesChannel, invitesChannel];
-            const loadGroupInvites: boolean = yield select(selectLoadGroupInvites);
-            if (loadGroupInvites) channels.push(groupInvitesChannel);
-
-            return channels;
+            /** Bitwarden: no core user events nor invites */
+            return [shareChannels, sharesChannel];
 
         case SyncStrategy.USER_EVENTS:
             return [coreChannel, userEventsChannel];

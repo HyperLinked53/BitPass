@@ -21,22 +21,20 @@ import { withContext } from './context/inject';
  * likely means the popup was closed : dispatch a cache request
  * in order to save the latest popup state */
 const WorkerMessageBroker = createMessageBroker({
-    allowExternal: [
-        WorkerMessageType.ACCOUNT_EXTENSION,
-        WorkerMessageType.ACCOUNT_FORK,
-        WorkerMessageType.ACCOUNT_ONBOARDING,
-        WorkerMessageType.ACCOUNT_PROBE,
-        WorkerMessageType.ACCOUNT_PROBE_2,
-    ],
+    /** No website may talk to the extension */
+    allowExternal: [],
     strictOriginCheck: [
-        WorkerMessageType.ALIAS_CREATE,
-        WorkerMessageType.ALIAS_OPTIONS,
         WorkerMessageType.AUTH_CHECK,
-        WorkerMessageType.AUTH_LITE_FORK,
+        WorkerMessageType.AUTH_CONFIRM_PASSWORD,
         WorkerMessageType.AUTH_UNLOCK,
         WorkerMessageType.AUTOSAVE_ADD_URL,
         WorkerMessageType.AUTOSAVE_RELATED_LOGINS,
         WorkerMessageType.AUTOSAVE_REQUEST,
+        WorkerMessageType.BITWARDEN_ALIAS_GENERATE,
+        WorkerMessageType.BITWARDEN_ALIAS_SETTINGS,
+        WorkerMessageType.BITWARDEN_LOGIN,
+        WorkerMessageType.BITWARDEN_REVEAL,
+        WorkerMessageType.BITWARDEN_SEND_CODE,
         WorkerMessageType.LOG_REQUEST,
         WorkerMessageType.SPOTLIGHT_ACK,
         WorkerMessageType.SPOTLIGHT_REQUEST,

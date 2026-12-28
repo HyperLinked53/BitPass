@@ -87,20 +87,24 @@ export const MenuActions: FC<Props> = ({ onLogout }) => {
                       },
                   ]
                 : []),
-            { key: 'import', label: c('Label').t`Import`, icon: IcArrowDownLine },
-            { key: 'export', label: c('Label').t`Export`, icon: IcArrowUpLine },
-            { key: 'account', label: c('Label').t`Account`, icon: IcArrowWithinSquare, onClick: navigateToAccount },
-            ...(orgEnabled
-                ? [
-                      {
-                          key: 'organization',
-                          label: c('Label').t`Organization`,
-                          icon: IcBuildings,
-                          onClick: navigateToOrganization,
-                      } as const,
-                  ]
-                : []),
-            { key: 'support', label: c('Label').t`Support`, icon: IcSpeechBubble },
+            ...(EXTENSION_BUILD
+                ? []
+                : [
+                      { key: 'import', label: c('Label').t`Import`, icon: IcArrowDownLine },
+                      { key: 'export', label: c('Label').t`Export`, icon: IcArrowUpLine },
+                      { key: 'account', label: c('Label').t`Account`, icon: IcArrowWithinSquare, onClick: navigateToAccount },
+                      ...(orgEnabled
+                          ? [
+                                {
+                                    key: 'organization',
+                                    label: c('Label').t`Organization`,
+                                    icon: IcBuildings,
+                                    onClick: navigateToOrganization,
+                                } as const,
+                            ]
+                          : []),
+                      { key: 'support', label: c('Label').t`Support`, icon: IcSpeechBubble },
+                  ]),
             { key: 'logout', label: c('Action').t`Sign out`, icon: IcArrowOutFromRectangle, onClick: handleLogout },
         ],
         [orgEnabled, orgAliasCreationDisabled, accessTokensEnabled, accessTokensSpotlight.open, navigateToAccount]

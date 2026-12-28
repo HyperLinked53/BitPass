@@ -33,21 +33,26 @@ export const VaultForm = <V extends VaultFormValues>({ form, disabled, autoFocus
             </div>
         </div>
 
-        <Field
-            name="color"
-            component={RadioButtonGroupField}
-            className="vault-icons-grid-container my-6"
-            disabled={disabled}
-        >
-            {VAULT_COLORS.slice(2).map(([vaultColor, rgb]) => (
-                <RadioButton<VaultColorEnum> key={`vault-color-${vaultColor}`} value={vaultColor} color={rgb} />
-            ))}
-        </Field>
+        {/** Bitwarden folders only have a name */}
+        {!EXTENSION_BUILD && (
+            <>
+                <Field
+                    name="color"
+                    component={RadioButtonGroupField}
+                    className="vault-icons-grid-container my-6"
+                    disabled={disabled}
+                >
+                    {VAULT_COLORS.slice(2).map(([vaultColor, rgb]) => (
+                        <RadioButton<VaultColorEnum> key={`vault-color-${vaultColor}`} value={vaultColor} color={rgb} />
+                    ))}
+                </Field>
 
-        <Field name="icon" component={RadioButtonGroupField} className="vault-icons-grid-container" disabled={disabled}>
-            {VAULT_ICONS.slice(2).map(([vaultIcon, icon]) => (
-                <RadioButton<VaultIconEnum> key={`vault-icon-${vaultIcon}`} value={vaultIcon} icon={icon} />
-            ))}
-        </Field>
+                <Field name="icon" component={RadioButtonGroupField} className="vault-icons-grid-container" disabled={disabled}>
+                    {VAULT_ICONS.slice(2).map(([vaultIcon, icon]) => (
+                        <RadioButton<VaultIconEnum> key={`vault-icon-${vaultIcon}`} value={vaultIcon} icon={icon} />
+                    ))}
+                </Field>
+            </>
+        )}
     </div>
 );

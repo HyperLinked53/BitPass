@@ -186,6 +186,9 @@ catalogs:
     '@ariakit/react':
       specifier: 0.4.29
       version: 0.4.29
+    '@bitwarden/sdk-internal':
+      specifier: 0.2.0-main.1277
+      version: 0.2.0-main.1277
     '@astrojs/starlight':
       specifier: ^0.43.3
       version: 0.43.3
@@ -4691,6 +4694,9 @@ importers:
 
   applications/pass-extension:
     dependencies:
+      '@bitwarden/sdk-internal':
+        specifier: 'catalog:'
+        version: 0.2.0-main.1277
       '@proton/app-context':
         specifier: workspace:^
         version: link:../../packages/app-context
@@ -15037,6 +15043,9 @@ packages:
 
   '@boltffi/runtime@0.31.1':
     resolution: {integrity: sha512-yo9jK8vSKrTW5/SU5J3zB3QuhCx3Z5m/jrX5CyCWIkVKHokv5hNgjz4urFj23aXHR46aItz2F5cOIs/m+TYKIg==}
+
+  '@bitwarden/sdk-internal@0.2.0-main.1277':
+    resolution: {integrity: sha512-KAhDHZyagcL2aNVraaesBj5KDKl+4Jqu+AJ4clkw3blCxoKhyZ3bcTkFvhOMKjrxemJFEp1xc+o1/ehHNBrfjQ==}
 
   '@braintree/sanitize-url@6.0.2':
     resolution: {integrity: sha512-Tbsj02wXCbqGmzdnXNk0SOF19ChhRU70BsroIi4Pm6Ehp56in6vch94mfbdQ17DozxkL3BAVjbZ4Qc1a0HFRAg==}
@@ -32565,6 +32574,10 @@ snapshots:
   '@blazediff/core@1.10.0': {}
 
   '@boltffi/runtime@0.31.1': {}
+
+  '@bitwarden/sdk-internal@0.2.0-main.1277':
+    dependencies:
+      type-fest: 5.10.0
 
   '@braintree/sanitize-url@6.0.2': {}
 

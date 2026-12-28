@@ -2,27 +2,21 @@ import { devToolsEnhancer } from '@redux-devtools/remote';
 import { configureStore } from '@reduxjs/toolkit';
 import createSagaMiddleware from 'redux-saga';
 
+import type { AuthService } from '@proton/pass/lib/auth/service';
 import { authStore } from '@proton/pass/lib/auth/store';
 import { ACTIVE_POLLING_TIMEOUT, INACTIVE_POLLING_TIMEOUT } from '@proton/pass/lib/events/constants';
-import { getExtensionLocalStorage } from '@proton/pass/lib/extension/storage';
 import browser from '@proton/pass/lib/globals/browser';
-import { createMonitorReport } from '@proton/pass/lib/monitor/monitor.report';
-import type { ForceSyncStorageKey } from '@proton/pass/lib/sync/force-sync';
-import { createForceSyncStore, getForceSyncStorageKey } from '@proton/pass/lib/sync/force-sync';
-import { settingsEditIntent } from '@proton/pass/store/actions/creators/settings';
 import { isActionWithSender } from '@proton/pass/store/actions/enhancers/endpoint';
 import { sagaEvents } from '@proton/pass/store/events';
 import { itemEditMiddleware } from '@proton/pass/store/middleware/item-edit.middleware';
-import { cacheGuard } from '@proton/pass/store/migrate';
 import reducer from '@proton/pass/store/reducers';
 import { requestMiddlewareFactory } from '@proton/pass/store/request/middleware';
 import { rootSagaFactory } from '@proton/pass/store/sagas';
 import { EXTENSION_SAGAS } from '@proton/pass/store/sagas/extension';
-import { selectLocale, selectOfflineEnabled } from '@proton/pass/store/selectors/settings';
+import { selectLocale } from '@proton/pass/store/selectors/settings';
 import { selectFeatureFlag, selectUserSettings } from '@proton/pass/store/selectors/user';
 import type { RootSagaOptions } from '@proton/pass/store/types';
 import { PassFeature } from '@proton/pass/types/api/features';
-import type { LocalStoreData } from '@proton/pass/types/worker/state';
 import { first } from '@proton/pass/utils/array/first';
 import { eq, not } from '@proton/pass/utils/fp/predicates';
 import { logger } from '@proton/pass/utils/logger';
@@ -31,11 +25,9 @@ import { getEpoch } from '@proton/pass/utils/time/epoch';
 import noop from '@proton/utils/noop';
 
 import { backgroundMessage } from '../../../lib/message/send-message';
-import { isChromeExtensionRollback } from '../../../lib/utils/chrome';
 import { portTransferWriter } from '../../../lib/utils/fs.utils';
 import { WEB_REQUEST_PERMISSIONS, hasPermissions } from '../../../lib/utils/permissions';
 import { isPopupPort } from '../../../lib/utils/port';
-import { EXTENSION_BUILD_VERSION, EXTENSION_MANIFEST_VERSION } from '../../../lib/utils/version';
 import { WorkerMessageType } from '../../../types/messages';
 import config from '../../config';
 import WorkerMessageBroker from '../channel';
@@ -75,13 +67,12 @@ const options: RootSagaOptions = {
     publish: sagaEvents.publish,
 
     getAuthStore: withContext((ctx) => ctx.authStore),
-    getAuthService: withContext((ctx) => ctx.service.auth),
-    getCache: withContext(async (ctx) => {
-        const cacheKeys: (keyof LocalStoreData)[] = ['state', 'snapshot', 'salt', 'version', 'encryptedCacheKey'];
-        const cache = await ctx.service.storage.local.getItems(cacheKeys);
-        if (isChromeExtensionRollback() && cache.version === EXTENSION_BUILD_VERSION) return {};
-        return cacheGuard(cache, EXTENSION_MANIFEST_VERSION);
-    }),
+    /** Only what a Bitwarden account supports is implemented */
+    getAuthService: withContext((ctx) => ctx.service.auth as unknown as AuthService),
+    /** The state holds the decrypted vault: it stays in memory. Booting
+     * always starts from the encrypted Bitwarden vault, also when offline. */
+    getCache: async () => ({}),
+    setCache: async () => {},
 
     getPort: (name) => first(WorkerMessageBroker.ports.query(eq(name))),
     getPortWriter: portTransferWriter,
@@ -99,21 +90,8 @@ const options: RootSagaOptions = {
         return delta > pollingInterval ? 0 : pollingInterval - delta;
     },
 
-    setCache: withContext((ctx, encryptedCache) =>
-        ctx.service.storage.local.setItems({
-            ...encryptedCache,
-            version: EXTENSION_MANIFEST_VERSION,
-        })
-    ),
-
     getSettings: withContext((ctx) => ctx.service.settings.resolve()),
     getStorage: withContext((ctx) => ctx.service.storage.local),
-    getForceSyncStore: withContext((ctx) =>
-        createForceSyncStore({
-            storage: getExtensionLocalStorage<Record<ForceSyncStorageKey, string>>(),
-            getStorageKey: () => getForceSyncStorageKey(ctx.authStore.getLocalID()),
-        })
-    ),
     getTelemetry: withContext((ctx) => ctx.service.telemetry),
     getCore: withContext((ctx) => ctx.service.core),
     getConfig: () => config,
@@ -139,10 +117,7 @@ const options: RootSagaOptions = {
             const state = store.getState();
             ctx.setBooted(true);
 
-            ctx.service.telemetry?.start().catch(noop);
-            ctx.service.b2bEvents?.start().catch(noop);
             ctx.service.i18n.setLocale(selectLocale(state), selectUserSettings(state)?.DateFormatOptions).catch(noop);
-            ctx.service.autofill.refreshAssignedModelId();
             WorkerMessageBroker.buffer.flush();
 
             const lockMode = authStore.getLockMode();
@@ -153,38 +128,17 @@ const options: RootSagaOptions = {
              * This step ensures the proper setup of the `SESSION_LOCK_ALARM` based on
              * the current lock status and TTL */
             if (lockMode && lockTtl) {
-                void ctx.service.auth.config.onLockUpdate?.(
-                    { mode: lockMode, locked: false, ttl: lockTtl },
-                    authStore.getLocalID(),
-                    false
-                );
+                void ctx.service.auth.config.onLockUpdate({ mode: lockMode, locked: false, ttl: lockTtl });
             }
         } else {
             ctx.setBooted(false);
-            if (res.clearCache) void ctx.service.storage.local.removeItems(['salt', 'state', 'snapshot']);
         }
     }),
 
-    onFeatureFlags: withContext((ctx, data) => {
-        const offlineEnabled = selectOfflineEnabled(store.getState());
-        const autoEnableOffline = !offlineEnabled && authStore.hasOfflinePassword();
-        if (autoEnableOffline) store.dispatch(settingsEditIntent('offline', { offlineEnabled: true }, true));
+    onFeatureFlags: withContext((ctx, data) => ctx.service.featureFlags.sync(data)),
 
-        ctx.service.featureFlags.sync(data);
-    }),
-
-    onItemsUpdated: withContext((ctx, options) => {
-        /* Update the extension's badge count on every item state change */
-        ctx.service.autofill.sync();
-
-        if (ctx.service.b2bEvents && (options?.report ?? true)) {
-            void createMonitorReport({
-                state: store.getState(),
-                monitor: ctx.service.monitor,
-                dispatch: ctx.service.b2bEvents.push,
-            });
-        }
-    }),
+    /* Update the extension's badge count on every item state change */
+    onItemsUpdated: withContext((ctx) => ctx.service.autofill.sync()),
 
     onLocaleUpdated: withContext(async (ctx, locale) => ctx.service.i18n.setLocale(locale)),
 

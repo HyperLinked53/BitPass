@@ -73,13 +73,17 @@ export const MenuSidebar: FC<Props> = ({ onLock, onLogout, userPanel }) => {
             <div className="flex flex-column flex-nowrap pb-2 shrink-0">
                 <hr className="mb-2 mx-4" aria-hidden="true" />
 
-                <OnboardingActions />
+                {!EXTENSION_BUILD && (
+                    <>
+                        <OnboardingActions />
 
-                <RouteMatch path={getMonitorRoute()} component={MonitorButton} />
+                        <RouteMatch path={getMonitorRoute()} component={MonitorButton} />
 
-                <OrganizationActions />
+                        <OrganizationActions />
 
-                <hr className="my-2 mx-4" aria-hidden="true" />
+                        <hr className="my-2 mx-4" aria-hidden="true" />
+                    </>
+                )}
 
                 <AuthActions onLock={onLock} />
 
@@ -90,12 +94,12 @@ export const MenuSidebar: FC<Props> = ({ onLock, onLogout, userPanel }) => {
                     headerClassname="mx-3 pr-2 py-1"
                     contentClassname="mx-3"
                 />
-                <DownloadAppsButton openModal={() => showDownloadAppsModal({})} />
+                {!EXTENSION_BUILD && <DownloadAppsButton openModal={() => showDownloadAppsModal({})} />}
 
                 <div className="shrink-0">
                     <InAppNotificationContainer className="px-4 py-2" />
 
-                    <SidebarUpsell />
+                    {!EXTENSION_BUILD && <SidebarUpsell />}
 
                     <hr className="my-2 mx-4" aria-hidden="true" />
 
@@ -104,7 +108,7 @@ export const MenuSidebar: FC<Props> = ({ onLock, onLogout, userPanel }) => {
                         <MenuActions onLogout={onLogout} />
                     </div>
 
-                    <UserStorage />
+                    {!EXTENSION_BUILD && <UserStorage />}
                 </div>
             </div>
             {downloadAppsModal}

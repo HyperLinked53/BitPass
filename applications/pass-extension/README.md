@@ -1,3 +1,50 @@
+# BitPass – the Proton Pass extension UI on a Bitwarden vault
+
+Unofficial. Not affiliated with, or reviewed by, Bitwarden or Proton. GPL-3.0, like the code it is based on.
+
+## Build and load (Chrome, Brave, Edge)
+
+Node 26.15.1 (`nvm use 26.15.1`) and pnpm, from the repository root:
+
+```shell
+pnpm install
+cd applications/pass-extension
+API_ENV=proton.me BUILD_TARGET=chrome NODE_ENV=production npx webpack --config webpack.config.ts
+```
+
+`chrome://extensions` → Developer mode → Load unpacked → `applications/pass-extension/dist`.
+
+Self-hosted server (Bitwarden or Vaultwarden): add `BW_SERVER=https://vault.example.com` to the build. The
+extension can only connect to the servers named in its manifest, so this cannot be changed after the build.
+
+There are no automatic updates: pull, rebuild and press the reload button in `chrome://extensions`.
+
+## How it works
+
+- `src/lib/bitwarden/client.ts`: sign-in, sync, encryption at rest. All cryptography is done by Bitwarden's own
+  `@bitwarden/sdk-internal` (WebAssembly).
+- `src/lib/bitwarden/api.ts`: answers the requests the Proton Pass code makes, inside the extension. Unknown
+  requests throw: nothing falls through to the network.
+- `src/lib/bitwarden/mapper.ts`: Bitwarden item ↔ Proton Pass item.
+- On disk: only what Bitwarden's servers also store encrypted, and tokens encrypted with the vault key. The vault key
+  itself is only in `chrome.storage.session` (memory) while unlocked. The master password is never stored.
+
+- `src/lib/bitwarden/authenticator.ts`: reads the export files of Proton Authenticator (Settings → Authenticator) and adds
+  the codes to existing logins, in the `totp` field of the Bitwarden item. A one-time import, not a sync.
+- `src/lib/bitwarden/aliases.ts`: username generator and email alias services (Settings → Email aliases). The settings are
+  encrypted with the vault key and removed on sign-out. The content security policy only allows the endpoints listed there.
+- `src/lib/bitwarden/duckduckgo.ts`: DuckDuckGo has no API keys, so "Connect DuckDuckGo" reads the token its own website
+  sends, from that one request, and only after a click on the button.
+
+## Tests
+
+`npx vitest run`. The tests against a server only run with `BW_TEST_SERVER=<url of a throwaway Vaultwarden>`. The
+`src/tests/autofill.*` and `autosave-fixtures` specs need page fixtures which Proton does not publish, and fail without them.
+
+---
+
+The original README follows. Only the Chromium build is supported here.
+
 # <img src="../../applications/pass/src/favicon.svg" style="vertical-align: middle; margin-right: 5px;" height="25" width="25" /> <span style="vertical-align: middle; display: inline-block">Proton Pass Extension</span>
 
 ## Local Development

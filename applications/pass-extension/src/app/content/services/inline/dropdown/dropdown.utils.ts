@@ -1,6 +1,5 @@
 import { isShadowRoot } from '@protontech/autofill';
 
-import { deriveAliasPrefix } from '@proton/pass/lib/alias/alias.utils';
 import { clientStatusResolved } from '@proton/pass/lib/client';
 import type { ParsedUrl } from '@proton/pass/lib/urls/types';
 import { resolveDomain, resolveSubdomain } from '@proton/pass/lib/urls/utils/utils';
@@ -149,8 +148,7 @@ export const intoDropdownAction = withContext<(request: DropdownRequest) => Prom
                     if (res.type === 'error') return;
                     return {
                         action,
-                        prefix: deriveAliasPrefix(tabUrl.displayName!),
-                        aliasCreationDisabled: res.aliasCreationDisabled,
+                        generator: res.generator,
                         ...base,
                     };
                 });

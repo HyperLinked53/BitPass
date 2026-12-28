@@ -1,95 +1,52 @@
-import { c } from 'ttag';
+import { getErrorMessage } from '@proton/pass/utils/errors/get-error-message';
 
-import { fileAttachmentBuilder } from '@proton/pass/lib/file-attachments/helpers';
-import { requestAliasOptions } from '@proton/pass/store/actions/creators/alias';
-import { itemCreate } from '@proton/pass/store/actions/creators/item';
-import { selectAliasLimits } from '@proton/pass/store/selectors/limits';
-import { selectOrgAliasCreationDisabled } from '@proton/pass/store/selectors/organization';
-import { selectIsPassBasicAdmin } from '@proton/pass/store/selectors/user';
-import { selectMostRecentVaultShareID } from '@proton/pass/store/selectors/vaults';
-import type { ItemCreateIntent } from '@proton/pass/types/data/items.dto';
-import { obfuscate } from '@proton/pass/utils/obfuscate/xor';
-import { uniqueId } from '@proton/pass/utils/string/unique-id';
-import { getApiErrorMessage } from '@proton/shared/lib/api/helpers/apiErrorHelper';
-
+import type { AliasSettings } from '../../../lib/bitwarden/aliases';
+import { generateAlias, getAliasLabel, parseAliasSettings } from '../../../lib/bitwarden/aliases';
+import type { BitwardenClient } from '../../../lib/bitwarden/client';
 import { WorkerMessageType } from '../../../types/messages';
 import WorkerMessageBroker from '../channel';
-import { onContextReady, withContext } from '../context/inject';
+import { onContextReady } from '../context/inject';
 
-export const createAliasService = () => {
+/** Username generator. The settings are encrypted with the vault key: nothing works while locked. */
+export const createAliasService = (client: BitwardenClient) => {
+    const getSettings = async (): Promise<AliasSettings | undefined> => {
+        const settings = client.isUnlocked() ? await client.getSecret('generator') : undefined;
+        return settings ? JSON.parse(settings) : undefined;
+    };
+
     WorkerMessageBroker.registerMessage(
         WorkerMessageType.AUTOSUGGEST_ALIAS,
-        withContext((ctx) => ({
-            aliasCreationDisabled: selectOrgAliasCreationDisabled(ctx.service.store.getState()),
-        }))
-    );
-
-    /* when resolving alias options for this message type, set the
-     * the `needsUpgrade` accordingly for content-scripts to display
-     * the upselling UI when alias limits have been reached */
-    WorkerMessageBroker.registerMessage(
-        WorkerMessageType.ALIAS_OPTIONS,
-        onContextReady((ctx) => {
-            const state = ctx.service.store.getState();
-            const shareId = selectMostRecentVaultShareID(state) ?? '';
-            if (!shareId) throw new Error("Could not resolve user's default vault.");
-
-            const { needsUpgrade } = selectAliasLimits(state);
-            const aliasCreationDisabled = selectOrgAliasCreationDisabled(state);
-            const passBasicAdmin = selectIsPassBasicAdmin(state);
-
-            return ctx.service.store.dispatchAsyncRequest(requestAliasOptions, shareId).then((res) => {
-                switch (res.type) {
-                    case 'success':
-                        return { ok: true, needsUpgrade, aliasCreationDisabled, passBasicAdmin, options: res.data };
-                    case 'failure':
-                        return { ok: false, error: res.error.message ?? null };
-                }
-            });
+        onContextReady(async () => {
+            const settings = await getSettings();
+            return { generator: settings && getAliasLabel(settings) };
         })
     );
 
     WorkerMessageBroker.registerMessage(
-        WorkerMessageType.ALIAS_CREATE,
-        onContextReady(async (ctx, message) => {
-            const state = ctx.service.store.getState();
-            const shareId = selectMostRecentVaultShareID(state);
-            if (!shareId) throw new Error("Could not resolve user's default vault.");
+        WorkerMessageType.BITWARDEN_ALIAS_GENERATE,
+        onContextReady(async (_, { payload: { website } }) => {
+            const settings = await getSettings();
+            if (!settings) return { ok: false, error: null, setup: true };
+            return generateAlias(settings, { randomWord: client.randomWord, website }).then(
+                (value) => ({ ok: true as const, value }),
+                (err) => ({ ok: false as const, error: getErrorMessage(err) })
+            );
+        })
+    );
 
-            const { origin: url, alias } = message.payload;
-            const { mailboxes, prefix, signedSuffix, aliasEmail } = alias;
-            const optimisticId = uniqueId();
+    WorkerMessageBroker.registerMessage(
+        WorkerMessageType.BITWARDEN_ALIAS_SETTINGS,
+        onContextReady(async (_, { payload: { settings: next } }) => {
+            const prev = await getSettings();
+            if (next) {
+                /** The UI does not know the saved token: leaving it blank keeps it */
+                const keep = next.type === 'service' && !next.token && prev?.type === 'service' && prev.service === next.service;
+                const settings = parseAliasSettings(keep ? { ...next, token: prev.token } : next);
+                await client.setSecret('generator', JSON.stringify(settings));
+            }
 
-            const aliasCreationIntent: ItemCreateIntent<'alias'> = {
-                type: 'alias',
-                optimisticId,
-                shareId,
-                folderId: null,
-                metadata: {
-                    name: url,
-                    note: obfuscate(c('Placeholder').t`Used on ${url}`),
-                    itemUuid: optimisticId,
-                },
-                files: fileAttachmentBuilder(),
-                content: {},
-                extraFields: [],
-                extraData: {
-                    mailboxes: mailboxes,
-                    prefix,
-                    signedSuffix,
-                    aliasEmail,
-                },
-            };
-
-            return ctx.service.store.dispatchAsyncRequest(itemCreate, aliasCreationIntent).then((res) => {
-                switch (res.type) {
-                    case 'success':
-                        return { ok: true };
-                    case 'failure':
-                        const error = res.error instanceof Error ? (getApiErrorMessage(res.error) ?? null) : null;
-                        return { ok: false, error };
-                }
-            });
+            const current = await getSettings();
+            return { settings: current?.type === 'service' ? { ...current, token: '', hasToken: true } : current };
         })
     );
 

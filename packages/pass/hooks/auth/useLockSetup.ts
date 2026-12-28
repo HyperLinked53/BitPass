@@ -374,7 +374,7 @@ export const useLockSetup = (): LockSetup => {
 
     const biometrics = useMemo(() => ({ enabled: biometricsEnabled }), [biometricsEnabled]);
 
-    const password = useMemo(() => ({ enabled: !EXTENSION_BUILD }), []);
+    const password = useMemo(() => ({ enabled: true }), []);
 
     const extensionBiometrics = useMemo(
         () => ({

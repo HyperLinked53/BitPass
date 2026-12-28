@@ -23,11 +23,9 @@ import type { FeatureFlagState, FoldersByShareId, VaultShareItem } from '@proton
 import type { ProxiedSettings } from '@proton/pass/store/reducers/settings';
 import type { ToolbarPinState } from '@proton/pass/types/browser';
 import type { ShareId } from '@proton/pass/types/crypto/pass-types';
-import type { AliasOptionsResult } from '@proton/pass/types/data/alias';
 import type { B2BEvent } from '@proton/pass/types/data/b2b';
 import type { FileTransferErrorDTO, FileTransferWriteDTO } from '@proton/pass/types/data/files';
 import type { UniqueItem } from '@proton/pass/types/data/items';
-import type { AliasCreateRequest } from '@proton/pass/types/data/items.dto';
 import type { TelemetryEventDTO } from '@proton/pass/types/data/telemetry';
 import type { NativeMessageErrorType } from '@proton/pass/types/desktop';
 import type { Maybe, MaybeNull, Result } from '@proton/pass/types/utils';
@@ -77,6 +75,9 @@ import type {
     IconShiftResult,
 } from './inline';
 
+import type { AliasSettings, AliasSettingsView } from '../lib/bitwarden/aliases';
+import type { BitwardenLogin, BitwardenLoginResult } from '../lib/bitwarden/client';
+
 type WithPayload<T extends WorkerMessageType, P extends {}> = { type: T; payload: P };
 
 export type WorkerMessageWithSender<T extends WorkerMessage = WorkerMessage> = T & {
@@ -97,8 +98,6 @@ export enum WorkerMessageType {
     ACCOUNT_ONBOARDING = 'pass-onboarding',
     ACCOUNT_PROBE = 'pass-installed',
     ACCOUNT_PROBE_2 = 'pass-account-probe',
-    ALIAS_CREATE = 'ALIAS_CREATE',
-    ALIAS_OPTIONS = 'ALIAS_OPTIONS',
 
     AUTH_CHANGED = 'AUTH_CHANGED',
     AUTH_CHECK = 'AUTH_CHECK',
@@ -124,6 +123,11 @@ export enum WorkerMessageType {
     AUTOSUGGEST_PASSWORD = 'AUTOSUGGEST_PASSWORD',
 
     B2B_EVENT = 'B2B_EVENT',
+    BITWARDEN_ALIAS_GENERATE = 'BITWARDEN_ALIAS_GENERATE',
+    BITWARDEN_ALIAS_SETTINGS = 'BITWARDEN_ALIAS_SETTINGS',
+    BITWARDEN_LOGIN = 'BITWARDEN_LOGIN',
+    BITWARDEN_REVEAL = 'BITWARDEN_REVEAL',
+    BITWARDEN_SEND_CODE = 'BITWARDEN_SEND_CODE',
     CLIENT_INIT = 'CLIENT_INIT',
     CLIPBOARD_AUTOCLEAR = 'CLIPBOARD_AUTOCLEAR',
     CLIPBOARD_OFFSCREEN_READ = 'CLIPBOARD_OFFSCREEN_READ',
@@ -214,8 +218,6 @@ type AccountPassOnboardingMessage = { type: WorkerMessageType.ACCOUNT_ONBOARDING
 type AccountProbeMessage = { type: WorkerMessageType.ACCOUNT_PROBE };
 type AccountProbe2Message = { type: WorkerMessageType.ACCOUNT_PROBE_2 };
 
-type AliasCreateMessage = WithPayload<WorkerMessageType.ALIAS_CREATE, AliasCreateRequest>;
-type AliasOptionsMessage = { type: WorkerMessageType.ALIAS_OPTIONS };
 
 type AuthChangedMessage = WithPayload<WorkerMessageType.AUTH_CHANGED, AuthSession>;
 type AuthCheckMessage = WithPayload<WorkerMessageType.AUTH_CHECK, { immediate?: boolean }>;
@@ -246,6 +248,17 @@ type AutoSaveRequestMessage = WithPayload<WorkerMessageType.AUTOSAVE_REQUEST, Au
 type AutosuggestAliasMessage = { type: WorkerMessageType.AUTOSUGGEST_ALIAS };
 type B2BEventMessage = WithPayload<WorkerMessageType.B2B_EVENT, { event: B2BEvent }>;
 
+/** `password`: serialized `XorObfuscation`, `server`: id of a `BitwardenServer` */
+export type BitwardenCredentials = Omit<BitwardenLogin, 'server'> & { server: string };
+type BitwardenAliasGenerateMessage = WithPayload<WorkerMessageType.BITWARDEN_ALIAS_GENERATE, { website?: string }>;
+/** Saves `settings` if any, and always returns the current ones */
+type BitwardenAliasSettingsMessage = WithPayload<WorkerMessageType.BITWARDEN_ALIAS_SETTINGS, { settings?: AliasSettings }>;
+type BitwardenLoginMessage = WithPayload<WorkerMessageType.BITWARDEN_LOGIN, BitwardenCredentials>;
+type BitwardenRevealMessage = WithPayload<WorkerMessageType.BITWARDEN_REVEAL, { itemId: string; password: string }>;
+type BitwardenSendCodeMessage = WithPayload<
+    WorkerMessageType.BITWARDEN_SEND_CODE,
+    BitwardenCredentials & { type: 'two-factor' | 'device-otp' }
+>;
 export type ClientInitMessage = WithPayload<WorkerMessageType.CLIENT_INIT, { tabId: TabId; online: boolean }>;
 type ClipboardReadMessage = { type: WorkerMessageType.CLIPBOARD_OFFSCREEN_READ };
 type ClipboardWriteMessage = WithPayload<WorkerMessageType.CLIPBOARD_OFFSCREEN_WRITE, ClipboardWriteDTO>;
@@ -333,8 +346,6 @@ export type WorkerMessage =
     | AccountPassOnboardingMessage
     | AccountProbeMessage
     | AccountProbe2Message
-    | AliasCreateMessage
-    | AliasOptionsMessage
     | AuthChangedMessage
     | AuthCheckMessage
     | AuthConfirmPasswordMessage
@@ -356,6 +367,11 @@ export type WorkerMessage =
     | AutoSaveRequestMessage
     | AutosuggestAliasMessage
     | B2BEventMessage
+    | BitwardenAliasGenerateMessage
+    | BitwardenAliasSettingsMessage
+    | BitwardenLoginMessage
+    | BitwardenRevealMessage
+    | BitwardenSendCodeMessage
     | ClientInitMessage
     | ClipboardAutoClearMessage
     | ClipboardReadMessage
@@ -444,21 +460,23 @@ type WorkerMessageResponseMap = {
         url: MaybeNull<string>;
     };
     [WorkerMessageType.ACCOUNT_FORK]: { payload: ExtensionForkResultPayload };
-    [WorkerMessageType.ALIAS_CREATE]: Result;
-    [WorkerMessageType.ALIAS_OPTIONS]: Result<AliasOptionsResult>;
     [WorkerMessageType.AUTH_CHECK]: Result<{ locked: boolean }, {}>;
     [WorkerMessageType.AUTH_CONFIRM_PASSWORD]: Result;
     [WorkerMessageType.AUTH_INIT]: AppState;
     [WorkerMessageType.AUTH_LITE_FORK]: Result<{ selector: string }>;
     [WorkerMessageType.AUTH_PULL_FORK]: Result<PullForkResponse>;
     [WorkerMessageType.AUTH_UNLOCK]: Result<{}, { errorType?: NativeMessageErrorType }>;
+    [WorkerMessageType.BITWARDEN_ALIAS_GENERATE]: Result<{ value: string }, { setup?: boolean }>;
+    [WorkerMessageType.BITWARDEN_ALIAS_SETTINGS]: { settings?: AliasSettingsView };
+    [WorkerMessageType.BITWARDEN_LOGIN]: { result: BitwardenLoginResult };
+    [WorkerMessageType.BITWARDEN_REVEAL]: Result;
     [WorkerMessageType.AUTOFILL_CC_QUERY]: AutofillCCResult;
     [WorkerMessageType.AUTOFILL_IDENTITY_QUERY]: AutofillIdentityResult;
     [WorkerMessageType.AUTOFILL_LOGIN_QUERY]: AutofillLoginResult;
     [WorkerMessageType.AUTOSAVE_RELATED_LOGINS]: AutosaveRelatedLoginsResult;
     [WorkerMessageType.AUTOFILL_OTP_CHECK]: { shouldPrompt: false } | ({ shouldPrompt: true } & LoginItemPreview);
     [WorkerMessageType.AUTOFILL_SEQUENCE]: AutofillResult;
-    [WorkerMessageType.AUTOSUGGEST_ALIAS]: { aliasCreationDisabled: boolean };
+    [WorkerMessageType.AUTOSUGGEST_ALIAS]: { generator?: string };
     [WorkerMessageType.AUTOSUGGEST_PASSWORD]: PasswordAutosuggestOptions;
     [WorkerMessageType.CLIENT_INIT]: ClientInitResult;
     [WorkerMessageType.CLIPBOARD_OFFSCREEN_READ]: { content: string };

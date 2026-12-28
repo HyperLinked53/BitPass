@@ -8,6 +8,7 @@ import { APPS } from '@proton/shared/lib/constants';
 
 import { useOrganizationLogo } from '../../../hooks/useOrganizationLogo';
 import { useOrganization } from '../../Organization/OrganizationProvider';
+import { PassTextLogo } from '../Logo/PassTextLogo';
 import { TitlebarDragRegion } from './TitlebarDragRegion';
 
 import './Sidebar.scss';
@@ -33,7 +34,11 @@ export const Sidebar: FC<PropsWithChildren> = ({ children }) => {
             <TitlebarDragRegion />
             <h1 className="sr-only">{getAppName(APPS.PROTONPASS)}</h1>
             <div className="w-full logo-container hidden md:flex shrink-0 justify-space-between items-center flex-nowrap">
-                {customLogo ?? (organization ? <PassForBusinessLogo /> : <PassLogo />)}
+                {EXTENSION_BUILD ? (
+                    <PassTextLogo className="logo" style={{ blockSize: '1.5rem', fill: 'var(--text-norm)' }} />
+                ) : (
+                    (customLogo ?? (organization ? <PassForBusinessLogo /> : <PassLogo />))
+                )}
             </div>
 
             <div className="mt-1 md:mt-0" aria-hidden="true" />

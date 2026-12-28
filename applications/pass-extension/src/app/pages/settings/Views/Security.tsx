@@ -1,7 +1,6 @@
 import type { FC } from 'react';
 
 import { Clipboard } from '@proton/pass/components/Settings/Clipboard';
-import { ExtraPassword } from '@proton/pass/components/Settings/ExtraPassword';
 import { LockSettings } from '@proton/pass/components/Settings/LockSettings';
 
 import { usePermissions } from '../../../../lib/hooks/usePermissions';
@@ -12,7 +11,6 @@ export const Security: FC = () => {
 
     return [
         <LockSettings key="lock" />,
-        <ExtraPassword key="extra-pwd" />,
         <Clipboard key="clipboard" disabled={!enabled} activate={request} />,
     ];
 };

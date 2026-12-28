@@ -14,6 +14,8 @@ import getOptimizations from '@proton/pack/webpack/optimization';
 import { coreJsUint8ArrayFromBase64Rule, sideEffectsRule, zipJSRule } from '@proton/pass/utils/webpack/rules';
 
 import { CRYPTO_DYNAMIC_IMPORTS_CHUNKS, IGNORED_DYNAMIC_IMPORTS_CHUNKS } from './src/app/worker/chunks';
+import { ALIAS_SERVICES } from './src/lib/bitwarden/aliases';
+import { BITWARDEN_SERVERS, selfHostedServer } from './src/lib/bitwarden/servers';
 import envVars from './tools/env';
 import { MANIFEST_PATH, getAppVersion, webpackOptions } from './webpack.options';
 
@@ -27,7 +29,6 @@ const {
     HOT_MANIFEST_UPDATE,
     HTTP_DEBUGGER_PORT,
     HTTP_DEBUGGER,
-    MANIFEST_KEY,
     OUTPUT_PATH,
     REDUX_DEVTOOLS,
     REDUX_DEVTOOLS_PORT,
@@ -40,12 +41,27 @@ const {
     WEBPACK_DEV_PORT,
 } = envVars;
 
-if (!['chrome', 'firefox', 'safari'].includes(BUILD_TARGET)) {
-    throw new Error(`Build target "${BUILD_TARGET}" is not supported`);
-}
+if (!['chrome'].includes(BUILD_TARGET)) throw new Error('Only the Chromium build was adapted to Bitwarden');
 
-const MANIFEST_KEYS = JSON.parse(fs.readFileSync(path.resolve(__dirname, 'manifest-keys.json'), 'utf8'));
-const PUBLIC_KEY = BUILD_TARGET === 'chrome' ? MANIFEST_KEYS?.[MANIFEST_KEY] : null;
+const { BW_SERVER = '' } = process.env;
+const servers = [...BITWARDEN_SERVERS, ...(BW_SERVER ? [selfHostedServer(BW_SERVER)] : [])];
+const hosts = [...new Set(servers.flatMap(({ api, identity, icons }) => [api, identity, icons]).map((url) => new URL(url).origin))];
+
+/** For the username generator: these exact endpoints, not the whole hosts */
+const aliasServices = Object.values(ALIAS_SERVICES).map(({ connect }) => connect);
+
+/** The browser itself refuses any other connection: the vault cannot be
+ * sent anywhere else, whatever a bug or a malicious dependency tries. */
+const CONTENT_SECURITY_POLICY = [
+    `script-src 'self' 'wasm-unsafe-eval'`,
+    `object-src 'self'`,
+    `connect-src 'self' ${[...hosts, ...aliasServices].join(' ')}`,
+    `img-src 'self' data: blob:`,
+    `media-src 'self'`,
+    `frame-src 'self'`,
+    `form-action 'none'`,
+    `base-uri 'none'`,
+].join('; ');
 
 const section = (title: string, content: () => void) => {
     const width = process.stdout.columns || 80;
@@ -63,9 +79,8 @@ section('Build configuration', () => {
     console.log(` BUILD_TARGET = ${BUILD_TARGET}`);
     console.log(` BUILD_STORE_TARGET = ${BUILD_STORE_TARGET}`);
     console.log(` BETA = ${BETA}`);
-    console.log(` MANIFEST_KEY = ${MANIFEST_KEY || 'none'}`);
+    console.log(` BITWARDEN_HOSTS = ${hosts.join(' ')}`);
     console.log(` MANIFEST_VERSION = ${JSON.parse(getAppVersion())}`);
-    console.log(` PUBLIC_KEY = ${PUBLIC_KEY || 'none'}`);
     console.log(` HTTP_DEBUGGER = ${HTTP_DEBUGGER}`);
 
     if (HTTP_DEBUGGER) console.log(` HTTP_DEBUGGER_PORT = ${HTTP_DEBUGGER_PORT}`);
@@ -181,7 +196,6 @@ const config: Configuration = {
         },
         internal: './src/app/pages/internal/index.tsx',
         toast: nonAccessibleWebResource('./src/app/content/services/inline/toast/app/index.tsx'),
-        onboarding: './src/app/pages/onboarding/index.tsx',
         orchestrator: {
             import: disableBrowserTrap('./src/app/content/orchestrator.ts'),
             layer: 'injection',
@@ -329,6 +343,7 @@ const config: Configuration = {
                 ])
             ),
             BETA: JSON.stringify(BETA),
+            BW_SERVER: JSON.stringify(BW_SERVER),
             BUILD_TARGET: JSON.stringify(BUILD_TARGET),
             BUILD_STORE_TARGET: JSON.stringify(BUILD_STORE_TARGET),
             DESKTOP_BUILD: false,
@@ -350,7 +365,18 @@ const config: Configuration = {
         new MiniCssExtractPlugin({ filename: 'styles/[name].css' }),
         new CopyPlugin({
             patterns: [
-                { from: 'public' },
+                /** Proton's onboarding pages are not part of this build */
+                {
+                    from: 'public',
+                    globOptions: { ignore: ['**/onboarding*', '**/protonpass-beta-*', '**/protonpass-logo.svg'] },
+                },
+                {
+                    from: path.resolve(
+                        __dirname,
+                        'node_modules/@bitwarden/sdk-internal/bitwarden_wasm_internal_bg.wasm'
+                    ),
+                    to: 'bitwarden.wasm',
+                },
                 {
                     from: MANIFEST_PATH,
                     to: 'manifest.json',
@@ -358,56 +384,7 @@ const config: Configuration = {
                         const data = content.toString('utf-8');
                         const manifest = JSON.parse(data);
 
-                        if (PUBLIC_KEY) manifest.key = PUBLIC_KEY;
-
-                        /* sanitize manifest when building for production */
-                        switch (BUILD_TARGET) {
-                            case 'firefox':
-                                /* add the appropriate CSP policies for the development build to connect
-                                 * to unsecure ws:// protocols without firefox trying to upgrade it to
-                                 * wss:// - currently the redux cli tools do not support https */
-                                if (ENV !== 'production') {
-                                    manifest.content_security_policy = {
-                                        extension_pages:
-                                            "connect-src 'self' https: ws:; script-src 'self' 'wasm-unsafe-eval'; object-src 'self'; ",
-                                    };
-                                }
-
-                                manifest.content_scripts[1].matches = [
-                                    `https://account.${API_ENV}/*`,
-                                    `https://pass.${API_ENV}/*`,
-                                ];
-                                break;
-                            case 'chrome':
-                                manifest.externally_connectable.matches = [
-                                    `https://account.${API_ENV}/*`,
-                                    `https://pass.${API_ENV}/*`,
-                                ];
-                                break;
-                            case 'safari':
-                                manifest.content_scripts[1].matches = [`https://account.${API_ENV}/*`];
-                                manifest.externally_connectable.matches = [
-                                    `https://account.${API_ENV}/*`,
-                                    `https://pass.${API_ENV}/*`,
-                                ];
-                                break;
-                        }
-
-                        /* onboarding is only opened from the account app */
-                        const onboardingResource = manifest.web_accessible_resources.find(
-                            ({ resources }: { resources: string[] }) => resources.includes('onboarding.html')
-                        );
-                        onboardingResource.matches = [`https://account.${API_ENV}/*`];
-
-                        if (BETA) {
-                            manifest.name = 'Proton Pass (BETA)';
-                            manifest.icons = {
-                                16: '/assets/protonpass-beta-icon-16.png',
-                                32: '/assets/protonpass-beta-icon-32.png',
-                                48: '/assets/protonpass-beta-icon-48.png',
-                                128: '/assets/protonpass-beta-icon-128.png',
-                            };
-                        }
+                        manifest.content_security_policy = { extension_pages: CONTENT_SECURITY_POLICY };
 
                         return Buffer.from(JSON.stringify(manifest, null, 2), 'utf-8');
                     },

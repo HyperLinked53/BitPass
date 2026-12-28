@@ -102,7 +102,7 @@ export const ItemQuickActions: FC<Props> = ({ origin = null }) => {
             { label: c('Label').t`Card`, type: 'creditCard', locked: creditCardLock },
             { label: c('Label').t`Note`, type: 'note' },
             { label: c('Label').t`Identity`, type: 'identity' },
-            { label: c('Label').t`Other`, type: 'custom', locked: isFreePlan, hidden: !showCustomItem },
+            { label: c('Label').t`Other`, type: 'custom', locked: isFreePlan, hidden: !showCustomItem || EXTENSION_BUILD },
         ];
 
         return actions.filter(({ hidden }) => !hidden);

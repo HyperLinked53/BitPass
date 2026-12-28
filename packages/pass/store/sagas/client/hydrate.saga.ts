@@ -95,7 +95,7 @@ export function* hydrate(
          * with the cached state settings. Since caching requests cannot be triggered
          * when offline, it's essential to synchronize the initial settings accordingly */
         const settings: Partial<SettingsState> = (yield getSettings()) ?? {};
-        settings.locale = cache?.state.settings.locale ?? userState.userSettings?.Locale;
+        settings.locale = cache?.state.settings.locale ?? settings.locale ?? userState.userSettings?.Locale;
         settings.beta = BUILD_TARGET === 'web' && sanitizeBetaSetting(settings.beta);
         settings.lockTTL = authStore.getLockTTL();
         settings.lockMode = authStore.getLockMode();

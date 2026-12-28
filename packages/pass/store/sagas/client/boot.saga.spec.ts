@@ -178,11 +178,11 @@ describe('Boot saga', () => {
 
         beforeEach(() => onBoot.mockClear());
 
-        test('booting from cache refreshes the user access and organization settings', async () => {
+        test('booting from cache makes no request to the services only Proton has', async () => {
             const dispatched = await bootOnline({ fromCache: true });
 
-            expect(dispatched.filter(getUserAccessIntent.match)).toHaveLength(1);
-            expect(dispatched.filter(getOrganizationSettings.intent.match)).toHaveLength(1);
+            expect(dispatched.filter(getUserAccessIntent.match)).toHaveLength(0);
+            expect(dispatched.filter(getOrganizationSettings.intent.match)).toHaveLength(0);
         });
 
         test('booting without cache does not request the user access again after the full sync', async () => {

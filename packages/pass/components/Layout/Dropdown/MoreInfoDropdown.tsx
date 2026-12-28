@@ -17,7 +17,10 @@ type Props = SelectedRevision & { vaultId: string };
 export const MoreInfoDropdown: FC<Props> = ({ revision, itemId, shareId, vaultId }) => {
     const info = useMemo(
         () => [
-            { label: c('Label').t`Modified`, values: [getOccurrenceString(revision - 1)] },
+            /** Bitwarden does not count the revisions of an item */
+            ...(EXTENSION_BUILD
+                ? []
+                : [{ label: c('Label').t`Modified`, values: [getOccurrenceString(revision - 1)] }]),
             { label: c('Label').t`Item ID`, values: [itemId] },
             { label: c('Label').t`Share ID`, values: [shareId] },
             { label: c('Label').t`Vault ID`, values: [vaultId] },
