@@ -25,6 +25,8 @@ For a self-hosted server, add `BW_SERVER=https://vault.example.com` before `npx 
 ## Permissions and privacy
 
 - BitPass requests access to HTTP and HTTPS pages so it can detect login forms, autofill credentials, and handle passkeys.
+- Your vault and session tokens are encrypted on disk, and your master password is never stored. Your account name, email address, server and extension preferences are not encrypted.
+- If you choose **Remember this browser for 30 days** when signing in, the token that replaces your two-step code is stored unencrypted and stays after you sign out. It cannot open your vault without your master password, but someone with both could skip the two-step check. Leave the option off if others can read this browser's files.
 - When you generate an alias, BitPass contacts the provider you configured. Some providers receive the current site's hostname for the alias label or metadata.
 - If you choose **Connect DuckDuckGo**, BitPass uses the browser's request permission to read the authorization token from DuckDuckGo's address-generation request.
 

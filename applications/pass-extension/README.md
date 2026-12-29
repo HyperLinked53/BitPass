@@ -29,8 +29,12 @@ There are no automatic updates: pull, rebuild and press the reload button in `ch
 - `src/lib/bitwarden/api.ts`: answers the requests the Proton Pass code makes, inside the extension. Unknown
   requests throw: nothing falls through to the network.
 - `src/lib/bitwarden/mapper.ts`: Bitwarden item ↔ Proton Pass item.
-- On disk: only what Bitwarden's servers also store encrypted, and tokens encrypted with the vault key. The vault key
-  itself is only in `chrome.storage.session` (memory) while unlocked. The master password is never stored.
+- On disk, encrypted: the vault, as Bitwarden's servers store it, and the session tokens, with the vault key. The vault
+  key itself is only in `chrome.storage.session` (memory) while unlocked. The master password is never stored.
+- On disk, not encrypted: the account's name, email address and server, the extension's preferences, a device id and, after
+  "Remember this browser for 30 days", the token which replaces the two-step code. The device id and that token are needed
+  before the vault can be unlocked, and stay after sign-out. The token does not open the vault without the master
+  password, but someone with both could sign in without the two-step code. Removing the extension deletes it.
 
 - `src/lib/bitwarden/authenticator.ts`: reads the export files of Proton Authenticator (Settings → Authenticator) and adds
   the codes to existing logins, in the `totp` field of the Bitwarden item. A one-time import, not a sync.
